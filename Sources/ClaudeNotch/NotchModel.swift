@@ -1,0 +1,112 @@
+import AppKit
+import SwiftUI
+
+/// What the notch is currently showing.
+enum NotchState: Equatable {
+    /// Nothing to show: the island is the same size and colour as the notch.
+    case idle
+    /// Claude is working. `progress` is 0...1, or nil when we can't tell (spinner).
+    case working(step: String, progress: Double?, startedAt: Date)
+}
+
+extension Animation {
+    /// The one spring used for every size change, so the island moves as a single object.
+    static let notch = Animation.spring(response: 0.35, dampingFraction: 0.8)
+}
+
+/// Where the island lives: it hangs from the notch, or on a display without one,
+/// from the middle of the menu bar (and stays hidden while idle).
+struct NotchGeometry: Equatable {
+    var hasNotch: Bool
+    var notchWidth: CGFloat
+    var notchHeight: CGFloat
+    var centerX: CGFloat
+    /// Top edge of the island in screen coordinates.
+    var top: CGFloat
+
+    /// The built-in notch display if there is one, else the menu-bar display.
+    static func current() -> NotchGeometry {
+        let screens = NSScreen.screens
+        let target = screens.first { $0.safeAreaInsets.top > 0 } ?? screens.first
+        if let s = target, s.safeAreaInsets.top > 0 {
+            var width: CGFloat = 200
+            var center = s.frame.midX
+            // The areas left and right of the camera housing; the gap between them is the notch.
+            if let left = s.auxiliaryTopLeftArea, let right = s.auxiliaryTopRightArea {
+                width = s.frame.width - left.width - right.width
+                center = s.frame.minX + left.width + width / 2
+            }
+            return NotchGeometry(hasNotch: true, notchWidth: width, notchHeight: s.safeAreaInsets.top,
+                                 centerX: center, top: s.frame.maxY)
+        }
+        // No notch: a notch-sized island hanging from the middle of the menu bar.
+        let frame = (target ?? NSScreen.main)?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        return NotchGeometry(hasNotch: false, notchWidth: 200, notchHeight: NSStatusBar.system.thickness,
+                             centerX: frame.midX, top: frame.maxY)
+    }
+}
+
+/// Size constants for the island.
+enum NotchMetrics {
+    /// Width of each "wing" that pokes out beside the notch while working.
+    static let wing: CGFloat = 44
+    /// Gap between a wing's content and the island's outer edge (same on both sides).
+    static let wingInset: CGFloat = 12
+    /// Extra height when hovering shows the step text.
+    static let hoverExtra: CGFloat = 26
+    /// The panel is a fixed transparent canvas; the island is drawn inside it.
+    static let canvas = CGSize(width: 640, height: 260)
+}
+
+/// Single source of truth for the island. The demo (and later, Claude itself)
+/// calls `set(_:)`; the view just renders it.
+@MainActor
+final class NotchModel: ObservableObject {
+    @Published private(set) var state: NotchState = .idle
+    @Published var isHovering = false
+    @Published var geometry = NotchGeometry.current()
+
+    func set(_ newState: NotchState) {
+        guard newState != state else { return }
+        withAnimation(.notch) { state = newState }
+    }
+
+    func setHovering(_ hovering: Bool) {
+        guard hovering != isHovering else { return }
+        withAnimation(.notch) { isHovering = hovering }
+    }
+
+    /// Hover expands the island while Claude is working.
+    var showsStepText: Bool {
+        if case .working = state { return isHovering }
+        return false
+    }
+
+    /// Whether anything should be drawn at all (on a notch Mac, idle blends in; elsewhere it hides).
+    var isVisible: Bool {
+        state != .idle || geometry.hasNotch
+    }
+
+    /// Size of the black island, not counting the small outward flare at the top corners.
+    var islandSize: CGSize {
+        let g = geometry
+        let base = g.notchWidth
+        let h = g.notchHeight
+        switch state {
+        case .idle:
+            return CGSize(width: base, height: h)
+        case .working:
+            let w = base + NotchMetrics.wing * 2
+            guard showsStepText else { return CGSize(width: w, height: h) }
+            return CGSize(width: max(w, 320), height: h + NotchMetrics.hoverExtra)
+        }
+    }
+
+    /// Corner radii: (outward flare at the top, rounding at the bottom).
+    var radii: (top: CGFloat, bottom: CGFloat) {
+        switch state {
+        case .idle: return (6, 8)
+        case .working: return showsStepText ? (8, 16) : (6, 12)
+        }
+    }
+}
