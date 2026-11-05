@@ -7,6 +7,8 @@ enum NotchState: Equatable {
     case idle
     /// Claude is working. `progress` is 0...1, or nil when we can't tell (spinner).
     case working(step: String, progress: Double?, startedAt: Date)
+    /// Claude finished. Shows the checkmark for a moment.
+    case done
 }
 
 extension Animation {
@@ -99,6 +101,8 @@ final class NotchModel: ObservableObject {
             let w = base + NotchMetrics.wing * 2
             guard showsStepText else { return CGSize(width: w, height: h) }
             return CGSize(width: max(w, 320), height: h + NotchMetrics.hoverExtra)
+        case .done:
+            return CGSize(width: base + NotchMetrics.wing * 2, height: h)
         }
     }
 
@@ -106,7 +110,7 @@ final class NotchModel: ObservableObject {
     var radii: (top: CGFloat, bottom: CGFloat) {
         switch state {
         case .idle: return (6, 8)
-        case .working: return showsStepText ? (8, 16) : (6, 12)
+        case .working, .done: return showsStepText ? (8, 16) : (6, 12)
         }
     }
 }

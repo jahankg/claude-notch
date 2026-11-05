@@ -1,7 +1,7 @@
 import Foundation
 
 /// Loops through every state so the UI can be seen without Claude running:
-/// idle → working (spinner, then progress 0→1) → idle.
+/// idle → working (spinner, then progress 0→1) → done → idle.
 @MainActor
 final class DemoDriver {
     private let model: NotchModel
@@ -38,6 +38,8 @@ final class DemoDriver {
             await pause(0.3)
         }
 
+        model.set(.done)
+        await pause(2.3)
         model.set(.idle)
         await pause(1.2)
     }

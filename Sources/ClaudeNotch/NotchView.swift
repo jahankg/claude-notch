@@ -98,6 +98,10 @@ struct NotchView: View {
             ProgressRing(progress: progress)
                 .frame(width: 16, height: 16)
                 .transition(.opacity)
+        case .done:
+            CheckmarkBadge()
+                .frame(width: 16, height: 16)
+                .transition(.opacity)
         case .idle:
             Color.clear
         }
@@ -107,6 +111,11 @@ struct NotchView: View {
         switch model.state {
         case .working(_, _, let startedAt):
             ElapsedText(since: startedAt).transition(.opacity)
+        case .done:
+            Text("Done")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundColor(Color(red: 0.2, green: 0.84, blue: 0.4))
+                .transition(.opacity)
         default:
             Color.clear
         }
