@@ -102,7 +102,7 @@ struct NotchView: View {
                 .frame(width: 16, height: 16)
                 .transition(.opacity)
         case .done:
-            CheckmarkBadge()
+            CheckmarkBadge(animated: model.animationsEnabled)
                 .frame(width: 16, height: 16)
                 .transition(.opacity)
         case .idle, .permission:

@@ -6,6 +6,7 @@ import SwiftUI
 ///   ClaudeNotch                 run normally (menu bar icon, island over the notch)
 ///   ClaudeNotch --demo          also loop through every state
 ///   ClaudeNotch --show <state>  hold one state (working | done | permission) for development
+///   ClaudeNotch --render <dir>  write a PNG of each state and quit (no screen recording needed)
 @main
 enum ClaudeNotchMain {
     @MainActor
@@ -29,6 +30,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
+        if let i = args.firstIndex(of: "--render"), i + 1 < args.count {
+            StillRenderer.renderAll(to: URL(fileURLWithPath: args[i + 1]))
+            NSApp.terminate(nil)
+            return
+        }
 
         // Nothing to answer yet: the buttons just close the card.
         model.onAllow = { [weak self] in self?.model.set(.idle) }

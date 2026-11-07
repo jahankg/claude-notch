@@ -16,8 +16,16 @@ struct CheckmarkBadge: View {
     var color: Color = Color(red: 0.2, green: 0.84, blue: 0.4)
     var lineWidth: CGFloat = 2
 
-    @State private var ring: CGFloat = 0
-    @State private var check: CGFloat = 0
+    @State private var ring: CGFloat
+    @State private var check: CGFloat
+    private let animated: Bool
+
+    init(animated: Bool = true) {
+        self.animated = animated
+        // When not animating (still renders), start fully drawn.
+        _ring = State(initialValue: animated ? 0 : 1)
+        _check = State(initialValue: animated ? 0 : 1)
+    }
 
     var body: some View {
         ZStack {
@@ -31,6 +39,7 @@ struct CheckmarkBadge: View {
         }
         .padding(lineWidth / 2) // stroke stays inside the frame, matching ProgressRing
         .onAppear {
+            guard animated else { return }
             withAnimation(.easeOut(duration: 0.35)) { ring = 1 }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
                 withAnimation(.spring(response: 0.35, dampingFraction: 0.65)) { check = 1 }

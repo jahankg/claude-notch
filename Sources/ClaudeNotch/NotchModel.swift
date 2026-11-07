@@ -72,6 +72,8 @@ final class NotchModel: ObservableObject {
     @Published private(set) var state: NotchState = .idle
     @Published var isHovering = false
     @Published var geometry = NotchGeometry.current()
+    /// Turned off when rendering still images, so badges appear fully drawn.
+    var animationsEnabled = true
 
     /// Called by the permission card's buttons.
     var onAllow: () -> Void = {}
@@ -79,7 +81,7 @@ final class NotchModel: ObservableObject {
 
     func set(_ newState: NotchState) {
         guard newState != state else { return }
-        withAnimation(.notch) { state = newState }
+        if animationsEnabled { withAnimation(.notch) { state = newState } } else { state = newState }
     }
 
     func setHovering(_ hovering: Bool) {
