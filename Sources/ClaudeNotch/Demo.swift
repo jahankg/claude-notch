@@ -1,7 +1,7 @@
 import Foundation
 
 /// Loops through every state so the UI can be seen without Claude running:
-/// idle → working (spinner, then progress 0→1) → done → idle.
+/// idle → working (spinner, then progress 0→1) → done → idle → permission → idle.
 @MainActor
 final class DemoDriver {
     private let model: NotchModel
@@ -42,6 +42,12 @@ final class DemoDriver {
         await pause(2.3)
         model.set(.idle)
         await pause(1.2)
+
+        guard !Task.isCancelled else { return }
+        model.set(.permission(title: "Claude wants to access a folder", detail: "~/Downloads"))
+        await pause(5)
+        model.set(.idle)
+        await pause(1.5)
     }
 
     private func pause(_ seconds: Double) async {

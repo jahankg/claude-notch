@@ -57,6 +57,9 @@ struct NotchView: View {
             switch model.state {
             case .working:
                 if model.showsStepText { hoverDetail.transition(.opacity) }
+            case .permission(let title, let detail):
+                PermissionCard(title: title, detail: detail, onDeny: model.onDeny, onAllow: model.onAllow)
+                    .transition(.scale(scale: 0.5, anchor: .top).combined(with: .opacity))
             default:
                 EmptyView()
             }
@@ -102,7 +105,7 @@ struct NotchView: View {
             CheckmarkBadge()
                 .frame(width: 16, height: 16)
                 .transition(.opacity)
-        case .idle:
+        case .idle, .permission:
             Color.clear
         }
     }
@@ -132,6 +135,102 @@ struct ElapsedText: View {
             Text(String(format: "%d:%02d", secs / 60, secs % 60))
                 .font(.system(size: 11, weight: .medium).monospacedDigit())
                 .foregroundColor(.white.opacity(0.7))
+        }
+    }
+}
+
+/// The card that grows out of the notch when Claude asks for permission,
+/// laid out like an iOS Dynamic Island alert.
+struct PermissionCard: View {
+    let title: String
+    let detail: String
+    let onDeny: () -> Void
+    let onAllow: () -> Void
+
+    /// Claude's terracotta orange.
+    static let claudeOrange = Color(red: 0.85, green: 0.47, blue: 0.34)
+
+    var body: some View {
+        VStack(spacing: 14) {
+            // Row 1: icon, title, and the path being asked about.
+            HStack(spacing: 10) {
+                ZStack {
+                    Circle().fill(Self.claudeOrange.opacity(0.18))
+                    Image(systemName: "sparkle")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(Self.claudeOrange)
+                }
+                .frame(width: 28, height: 28)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundColor(.white)
+                        .lineLimit(1)
+                    HStack(spacing: 4) {
+                        Image(systemName: "folder.fill")
+                            .font(.system(size: 10))
+                        Text(Self.displayPath(detail))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+                    .font(.system(size: 11))
+                    .foregroundColor(.white.opacity(0.55))
+                }
+                Spacer(minLength: 0)
+            }
+
+            // Row 2: two equal-width capsules.
+            HStack(spacing: 8) {
+                Button(action: onDeny) { Text("Deny").frame(maxWidth: .infinity) }
+                    .buttonStyle(CapsuleButtonStyle(prominent: false))
+                Button(action: onAllow) { Text("Allow").frame(maxWidth: .infinity) }
+                    .buttonStyle(CapsuleButtonStyle(prominent: true))
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+        .padding(.bottom, 16)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// "/Users/you/Downloads" → "~/Downloads".
+    static func displayPath(_ path: String) -> String {
+        (path as NSString).abbreviatingWithTildeInPath
+    }
+}
+
+/// iOS-style capsule button, 32 pt tall: white for the main action, dark grey
+/// for the other. Brightens slightly on hover and dips when pressed.
+struct CapsuleButtonStyle: ButtonStyle {
+    var prominent: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        CapsuleButton(configuration: configuration, prominent: prominent)
+    }
+
+    private struct CapsuleButton: View {
+        let configuration: ButtonStyleConfiguration
+        let prominent: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundColor(prominent ? .black : .white)
+                .frame(height: 32)
+                .background(Capsule().fill(fill))
+                .contentShape(Capsule())
+                .scaleEffect(configuration.isPressed ? 0.97 : 1)
+                .animation(.easeOut(duration: 0.12), value: hovering)
+                .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
+                .onHover { hovering = $0 }
+        }
+
+        private var fill: Color {
+            let pressed = configuration.isPressed
+            if prominent { return Color.white.opacity(pressed ? 0.75 : hovering ? 0.88 : 1) }
+            return Color.white.opacity(pressed ? 0.10 : hovering ? 0.22 : 0.15)
         }
     }
 }

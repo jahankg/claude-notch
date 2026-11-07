@@ -5,6 +5,7 @@ import SwiftUI
 ///
 ///   ClaudeNotch                 run normally (menu bar icon, island over the notch)
 ///   ClaudeNotch --demo          also loop through every state
+///   ClaudeNotch --show <state>  hold one state (working | done | permission) for development
 @main
 enum ClaudeNotchMain {
     @MainActor
@@ -27,11 +28,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demoItem: NSMenuItem?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let args = CommandLine.arguments
+
+        // Nothing to answer yet: the buttons just close the card.
+        model.onAllow = { [weak self] in self?.model.set(.idle) }
+        model.onDeny = { [weak self] in self?.model.set(.idle) }
+
         window = NotchWindowController(model: model)
         demo = DemoDriver(model: model)
         setUpStatusItem()
 
-        if CommandLine.arguments.contains("--demo") { toggleDemo() }
+        if args.contains("--demo") { toggleDemo() }
+        if let i = args.firstIndex(of: "--show"), i + 1 < args.count {
+            switch args[i + 1] {
+            case "working": model.set(.working(step: "Thinking…", progress: nil, startedAt: Date()))
+            case "done": model.set(.done)
+            case "permission":
+                model.set(.permission(title: "Claude wants to access a folder", detail: "~/Downloads"))
+            default: print("unknown state \(args[i + 1])")
+            }
+        }
     }
 
     // MARK: - Menu bar item

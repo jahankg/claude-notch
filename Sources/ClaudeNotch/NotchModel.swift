@@ -9,6 +9,8 @@ enum NotchState: Equatable {
     case working(step: String, progress: Double?, startedAt: Date)
     /// Claude finished. Shows the checkmark for a moment.
     case done
+    /// Claude is waiting for the user to approve something.
+    case permission(title: String, detail: String)
 }
 
 extension Animation {
@@ -56,6 +58,9 @@ enum NotchMetrics {
     static let wingInset: CGFloat = 12
     /// Extra height when hovering shows the step text.
     static let hoverExtra: CGFloat = 26
+    /// Extra height of the permission card below the notch.
+    static let permissionExtra: CGFloat = 98
+    static let permissionWidth: CGFloat = 360
     /// The panel is a fixed transparent canvas; the island is drawn inside it.
     static let canvas = CGSize(width: 640, height: 260)
 }
@@ -67,6 +72,10 @@ final class NotchModel: ObservableObject {
     @Published private(set) var state: NotchState = .idle
     @Published var isHovering = false
     @Published var geometry = NotchGeometry.current()
+
+    /// Called by the permission card's buttons.
+    var onAllow: () -> Void = {}
+    var onDeny: () -> Void = {}
 
     func set(_ newState: NotchState) {
         guard newState != state else { return }
@@ -103,6 +112,9 @@ final class NotchModel: ObservableObject {
             return CGSize(width: max(w, 320), height: h + NotchMetrics.hoverExtra)
         case .done:
             return CGSize(width: base + NotchMetrics.wing * 2, height: h)
+        case .permission:
+            return CGSize(width: max(base + NotchMetrics.wing * 2, NotchMetrics.permissionWidth),
+                          height: h + NotchMetrics.permissionExtra)
         }
     }
 
@@ -111,6 +123,7 @@ final class NotchModel: ObservableObject {
         switch state {
         case .idle: return (6, 8)
         case .working, .done: return showsStepText ? (8, 16) : (6, 12)
+        case .permission: return (10, 28)
         }
     }
 }
