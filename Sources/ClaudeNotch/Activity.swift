@@ -1,0 +1,102 @@
+import Foundation
+
+/// One Claude conversation that's doing something, from any source
+/// (the Claude desktop app, or Claude Code through hooks).
+struct ActiveSession: Identifiable {
+    enum Status: Int, Comparable {
+        case running = 1, needsYou = 2, permission = 3
+        static func < (a: Status, b: Status) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    struct Permission {
+        var title: String
+        var detail: String
+        /// Answers the prompt in its source; `true` = allow.
+        var respond: (Bool) -> Void
+    }
+
+    /// Stable key, e.g. "desktop:Greeting" or "code:<session id>".
+    let id: String
+    var name: String
+    var status: Status
+    var step: String?
+    var startedAt: Date
+    var permission: Permission?
+}
+
+/// Merges sessions from every source and decides what the notch shows.
+///
+/// Priority: a permission prompt, then anything running, then "needs you".
+/// When a session finishes, the checkmark plays for a moment (2.3 s) (unless a prompt
+/// is waiting) before the notch goes back to whatever is still active.
+@MainActor
+final class ActivityHub {
+    /// Sessions keyed by source name, so each source replaces only its own.
+    private var bySource: [String: [ActiveSession]] = [:]
+    private var doneUntil: Date?
+    private var doneTask: Task<Void, Never>?
+
+    /// How long the checkmark stays.
+    private let hold: TimeInterval = 2.3
+
+    /// Called whenever the notch should change.
+    var onChange: (NotchState) -> Void = { _ in }
+
+    var sessions: [ActiveSession] {
+        bySource.values.flatMap { $0 }
+            .sorted { ($0.status, $1.startedAt) > ($1.status, $0.startedAt) }
+    }
+
+    func update(source: String, sessions: [ActiveSession]) {
+        bySource[source] = sessions
+        publish()
+    }
+
+    /// A session finished normally: play the checkmark.
+    func finished(name: String) {
+        if debugLogging { log("done: \(name)") }
+        doneUntil = Date().addingTimeInterval(hold)
+        doneTask?.cancel()
+        doneTask = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: UInt64((hold + 0.05) * 1_000_000_000))
+            guard !Task.isCancelled else { return }
+            self?.doneUntil = nil
+            self?.publish()
+        }
+        publish()
+    }
+
+    /// The notch's Allow / Deny.
+    func respond(allow: Bool) {
+        guard let s = sessions.first(where: { $0.status == .permission }), let p = s.permission else { return }
+        p.respond(allow)
+    }
+
+    private func publish() {
+        let all = sessions
+        let state: NotchState
+        if let p = all.first(where: { $0.status == .permission }), let perm = p.permission {
+            state = .permission(title: perm.title, detail: perm.detail)
+        } else if let until = doneUntil, until > Date() {
+            state = .done
+        } else if let first = all.first(where: { $0.status == .running }) {
+            let earliest = all.filter { $0.status == .running }.map(\.startedAt).min() ?? first.startedAt
+            state = .working(step: first.step ?? "Working…", progress: nil, startedAt: earliest)
+        } else if let waiting = all.first(where: { $0.status == .needsYou }) {
+            state = .needsYou(waiting.name)
+        } else {
+            state = .idle
+        }
+        onChange(state)
+    }
+}
+
+/// Set by --debug. Only then is anything about your chats printed.
+var debugLogging = false
+
+func log(_ message: String) {
+    let f = DateFormatter()
+    f.dateFormat = "HH:mm:ss.SSS"
+    print("[\(f.string(from: Date()))] \(message)")
+    fflush(stdout)
+}

@@ -55,7 +55,7 @@ struct NotchView: View {
         VStack(spacing: 0) {
             topRow.frame(height: model.geometry.notchHeight)
             switch model.state {
-            case .working:
+            case .working, .needsYou:
                 if model.showsStepText { hoverDetail.transition(.opacity) }
             case .permission(let title, let detail):
                 PermissionCard(title: title, detail: detail, onDeny: model.onDeny, onAllow: model.onAllow)
@@ -78,8 +78,11 @@ struct NotchView: View {
     }
 
     private var hoverLine: String {
-        if case .working(let step, _, _) = model.state { return step }
-        return ""
+        switch model.state {
+        case .working(let step, _, _): return step
+        case .needsYou(let name): return "\(name) is waiting for you"
+        default: return ""
+        }
     }
 
     /// The row level with the notch: one wing on each side of the camera housing.
@@ -101,6 +104,12 @@ struct NotchView: View {
             ProgressRing(progress: progress)
                 .frame(width: 16, height: 16)
                 .transition(.opacity)
+        case .needsYou:
+            Circle()
+                .fill(Color.orange)
+                .frame(width: 8, height: 8)
+                .frame(width: 16, height: 16)
+                .transition(.opacity)
         case .done:
             CheckmarkBadge(animated: model.animationsEnabled)
                 .frame(width: 16, height: 16)
@@ -114,6 +123,11 @@ struct NotchView: View {
         switch model.state {
         case .working(_, _, let startedAt):
             ElapsedText(since: startedAt).transition(.opacity)
+        case .needsYou:
+            Image(systemName: "bubble.left.fill")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundColor(.orange)
+                .transition(.opacity)
         case .done:
             Text("Done")
                 .font(.system(size: 11, weight: .semibold))

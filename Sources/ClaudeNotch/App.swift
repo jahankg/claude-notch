@@ -7,6 +7,7 @@ import SwiftUI
 ///   ClaudeNotch --demo          also loop through every state
 ///   ClaudeNotch --show <state>  hold one state (working | done | permission) for development
 ///   ClaudeNotch --render <dir>  write a PNG of each state and quit (no screen recording needed)
+///   ClaudeNotch --debug         log every scan and state change (includes chat titles; nothing is saved)
 @main
 enum ClaudeNotchMain {
     @MainActor
@@ -27,6 +28,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var demo: DemoDriver?
     private var statusItem: NSStatusItem?
     private var demoItem: NSMenuItem?
+    private var accessItem: NSMenuItem?
+
+    /// Live activity from Claude; shown unless the demo or --show is in control.
+    private let hub = ActivityHub()
+    private var desktop: ClaudeDesktopSource?
+    private var live: NotchState = .idle
+    private var pinned = false
+    private var isLive: Bool { !pinned && !(demo?.isRunning ?? false) }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let args = CommandLine.arguments
@@ -36,16 +45,38 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        // Nothing to answer yet: the buttons just close the card.
-        model.onAllow = { [weak self] in self?.model.set(.idle) }
-        model.onDeny = { [weak self] in self?.model.set(.idle) }
+        debugLogging = args.contains("--debug")
+
+        // Notch buttons answer the real prompt when live.
+        model.onAllow = { [weak self] in
+            guard let self else { return }
+            if debugLogging { log("Allow tapped") }
+            if self.isLive { self.hub.respond(allow: true) } else { self.model.set(.idle) }
+        }
+        model.onDeny = { [weak self] in
+            guard let self else { return }
+            if debugLogging { log("Deny tapped") }
+            if self.isLive { self.hub.respond(allow: false) } else { self.model.set(.idle) }
+        }
 
         window = NotchWindowController(model: model)
         demo = DemoDriver(model: model)
         setUpStatusItem()
 
+        hub.onChange = { [weak self] state in
+            guard let self else { return }
+            self.live = state
+            if debugLogging { log("state → \(state)") }
+            if self.isLive { self.model.set(state) }
+        }
+        let desktop = ClaudeDesktopSource(hub: hub)
+        desktop.onTrustChange = { [weak self] trusted in self?.accessItem?.isHidden = trusted }
+        self.desktop = desktop
+        desktop.start()
+
         if args.contains("--demo") { toggleDemo() }
         if let i = args.firstIndex(of: "--show"), i + 1 < args.count {
+            pinned = true
             switch args[i + 1] {
             case "working": model.set(.working(step: "Thinking…", progress: nil, startedAt: Date()))
             case "done": model.set(.done)
@@ -63,6 +94,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.button?.image = NSImage(systemSymbolName: "sparkle", accessibilityDescription: "ClaudeNotch")
 
         let menu = NSMenu()
+        let access = NSMenuItem(title: "Allow Accessibility Access…", action: #selector(requestAccess), keyEquivalent: "")
+        access.target = self
+        access.isHidden = desktop?.isTrusted ?? AXIsProcessTrusted()
+        menu.addItem(access)
+        accessItem = access
+        menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "Demo", action: #selector(toggleDemo), keyEquivalent: "d")
         demoItem.target = self
         menu.addItem(demoItem)
@@ -78,8 +115,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     @objc private func toggleDemo() {
         guard let demo else { return }
-        if demo.isRunning { demo.stop() } else { demo.start() }
+        if demo.isRunning {
+            demo.stop()
+            model.set(live) // back to what Claude is actually doing
+        } else {
+            demo.start()
+        }
         demoItem?.state = demo.isRunning ? .on : .off
+    }
+
+    /// Asks macOS for Accessibility access (needed to read the Claude app).
+    @objc private func requestAccess() {
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
+        _ = AXIsProcessTrustedWithOptions(options)
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
     }
 
     @objc private func quit() {

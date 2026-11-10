@@ -1,0 +1,216 @@
+import ApplicationServices
+import Foundation
+
+/// A permission prompt found on screen in the Claude app, with the buttons we can press.
+struct PermissionPrompt {
+    var title: String
+    var detail: String
+    var allowLabel: String
+    var denyLabel: String
+    let allow: AXUIElement
+    let deny: AXUIElement
+
+    func sameContent(as other: PermissionPrompt?) -> Bool {
+        guard let other else { return false }
+        return title == other.title && detail == other.detail
+            && allowLabel == other.allowLabel && denyLabel == other.denyLabel
+    }
+}
+
+/// Everything one pass over the Claude app's accessibility tree tells us.
+///
+/// What the signals look like (found with `swift run ax-probe dump` / `watch`):
+/// - Generating: an AXButton "Stop response" (chat) or "Stop" (Code tab).
+/// - Any session running, even ones not on screen: sidebar buttons like
+///   "Greeting Running", "Claude Indicator Notch, Running", "the notch thread — Working".
+/// - Current step: transcript buttons like "Using Google Calendar: Creates a calendar event. running".
+/// - Waiting on the user: "Awaiting answer", "needs attention", "1 thread waiting on you", "Asking a question".
+/// - Permission prompt: an allow-type button next to a deny-type button, e.g. "Allow" / "Cancel".
+struct ClaudeScan {
+    /// A conversation row in the sidebar (or the open chat) and what it says about itself.
+    struct Session {
+        enum Status { case running, needsYou }
+        var name: String
+        var status: Status
+    }
+
+    /// Whether any Claude window is open; with no window there is nothing to read.
+    var hasWindow = false
+    /// Title of the page in the frontmost window, used to tell "finished" from "switched chats".
+    var pageTitle = ""
+    /// "Stop" / "Stop response" is showing in the open chat.
+    var hasStopButton = false
+    /// Sessions the sidebar says are running or waiting on the user.
+    var sessions: [Session] = []
+    /// Transcript steps that are still in progress ("Using Google Calendar… running").
+    var stepLabels: [String] = []
+    /// The open chat shows Claude's "Asking a question" card (Skip / Minimize).
+    var isAskingQuestion = false
+    /// Every button label on screen, to check whether a session's row is still visible.
+    var buttonLabels: Set<String> = []
+    var permission: PermissionPrompt?
+    var nodeCount = 0
+    var duration: TimeInterval = 0
+
+    /// The most recent in-progress step, cleaned up for display.
+    var step: String? {
+        guard var s = stepLabels.last else { return nil }
+        if s.hasSuffix(" running") { s = String(s.dropLast(" running".count)) }
+        s = s.trimmingCharacters(in: CharacterSet(charactersIn: " ,.—"))
+        return s.isEmpty ? nil : s + "…"
+    }
+
+    /// Whether a session's row (in any state) is on screen, i.e. we can still see it.
+    func canSee(_ name: String) -> Bool {
+        buttonLabels.contains { $0 == name || $0.hasPrefix(name + " ") || $0.hasPrefix(name + ",") }
+    }
+}
+
+/// Reads the Claude app's accessibility tree quickly: one IPC round trip per
+/// element (AXUIElementCopyMultipleAttributeValues) and the menu bar skipped.
+enum ClaudeScanner {
+    private static let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                                     kAXValueAttribute, kAXChildrenAttribute] as CFArray
+
+    static func scan(_ app: AXUIElement) -> ClaudeScan {
+        let started = Date()
+        var result = ClaudeScan()
+        var recentText: [String] = []
+        var allowButtons: [(String, AXUIElement)] = []
+        var denyButtons: [(String, AXUIElement)] = []
+        var promptContext: [String]?
+
+        func visit(_ el: AXUIElement, depth: Int) {
+            guard depth < 80 else { return }
+            var raw: CFArray?
+            guard AXUIElementCopyMultipleAttributeValues(el, attributes, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
+                  let values = raw as? [AnyObject], values.count == 5 else { return }
+            result.nodeCount += 1
+
+            // Missing attributes come back as AXValue error objects, so these casts just fail.
+            let role = values[0] as? String ?? ""
+            if role == "AXMenuBar" { return } // hundreds of menu items, never interesting
+            let title = values[1] as? String ?? ""
+            let desc = values[2] as? String ?? ""
+            let value = values[3] as? String ?? ""
+            let label = [title, desc, value].first { !$0.isEmpty } ?? ""
+
+            if role == "AXStaticText" || role == "AXHeading", !label.isEmpty {
+                recentText.append(String(label.prefix(300)))
+                if recentText.count > 10 { recentText.removeFirst() }
+            }
+            if role == "AXWindow" { result.hasWindow = true }
+            if role == "AXWebArea", result.pageTitle.isEmpty { result.pageTitle = title }
+            if role == "AXButton", !label.isEmpty {
+                classify(button: label, element: el)
+            }
+            for child in values[4] as? [AXUIElement] ?? [] { visit(child, depth: depth + 1) }
+        }
+
+        func classify(button label: String, element: AXUIElement) {
+            let l = label.lowercased().trimmingCharacters(in: .whitespaces)
+            if l == "stop" || l == "stop response" || l == "stop generating" {
+                result.hasStopButton = true
+            }
+            result.buttonLabels.insert(label)
+            if l == "asking a question" { result.isAskingQuestion = true }
+            if let session = parseSession(label) {
+                result.sessions.append(session)
+            } else if label.hasSuffix(" running") {
+                // Lower-case "running" is a transcript step; capitalised "Running" is a session row.
+                result.stepLabels.append(label)
+            }
+            if isAllow(l) {
+                allowButtons.append((label, element))
+                if promptContext == nil { promptContext = recentText }
+            } else if isDeny(l) {
+                denyButtons.append((label, element))
+            }
+        }
+
+        for window in children(app) { visit(window, depth: 0) }
+
+        // A prompt needs both an allow-type and a deny-type button on screen.
+        if let allow = pickAllow(allowButtons), let deny = pickDeny(denyButtons) {
+            let (title, detail) = describePrompt(promptContext ?? recentText)
+            result.permission = PermissionPrompt(title: title, detail: detail,
+                                                 allowLabel: allow.0, denyLabel: deny.0,
+                                                 allow: allow.1, deny: deny.1)
+        }
+        result.duration = Date().timeIntervalSince(started)
+        return result
+    }
+
+    // MARK: - Session rows
+
+    /// Sidebar rows carry their status in the label:
+    ///   "Greeting Running", "the notch thread — Working"            → running
+    ///   "Calendar access request Awaiting answer",
+    ///   "the notch thread — Needs attention", "…, needs attention: …" → needs you
+    /// Project-level summaries ("Claude Indicator Notch, Running", "1 thread waiting on you")
+    /// are skipped because the thread rows under them are already counted.
+    static func parseSession(_ label: String) -> ClaudeScan.Session? {
+        if label.hasSuffix(", Running") || label.lowercased().contains("waiting on you") { return nil }
+        for (suffix, status) in [(" — Working", ClaudeScan.Session.Status.running),
+                                 (" Running", .running),
+                                 (" — Needs attention", .needsYou),
+                                 (" Awaiting answer", .needsYou)] where label.hasSuffix(suffix) {
+            let name = String(label.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
+            return name.isEmpty ? nil : .init(name: name, status: status)
+        }
+        if let r = label.range(of: ", needs attention") {
+            return .init(name: String(label[..<r.lowerBound]), status: .needsYou)
+        }
+        return nil
+    }
+
+    // MARK: - Permission helpers
+
+    private static func isAllow(_ l: String) -> Bool {
+        l == "allow" || l.hasPrefix("allow ") || l.hasPrefix("always allow") || l == "approve"
+    }
+
+    private static func isDeny(_ l: String) -> Bool {
+        ["deny", "don't allow", "don’t allow", "do not allow", "cancel", "reject", "decline"].contains(l)
+    }
+
+    /// Prefer the one-time choice; never pick "always" / "for this chat" style grants.
+    private static func pickAllow(_ buttons: [(String, AXUIElement)]) -> (String, AXUIElement)? {
+        let lower = { (b: (String, AXUIElement)) in b.0.lowercased() }
+        return buttons.first { lower($0) == "allow once" }
+            ?? buttons.first { lower($0) == "allow" }
+            ?? buttons.first { b in !["always", "session", "chat", "all "].contains { lower(b).contains($0) } }
+    }
+
+    private static func pickDeny(_ buttons: [(String, AXUIElement)]) -> (String, AXUIElement)? {
+        for want in ["deny", "don't allow", "don’t allow", "do not allow", "reject", "decline", "cancel"] {
+            if let b = buttons.first(where: { $0.0.lowercased() == want }) { return b }
+        }
+        return nil
+    }
+
+    /// Pulls a short title and a detail line (usually a path or tool) out of the text above the buttons.
+    private static func describePrompt(_ texts: [String]) -> (String, String) {
+        let title = texts.last { $0.hasSuffix("?") }
+            ?? texts.last { $0.lowercased().contains("allow") || $0.lowercased().contains("wants to") }
+            ?? "Claude needs your permission"
+        var detail = ""
+        let pathPattern = try? NSRegularExpression(pattern: "(~|/)[^\\s\"'“”]+")
+        for text in texts.reversed() where text != title {
+            let range = NSRange(text.startIndex..., in: text)
+            if let m = pathPattern?.firstMatch(in: text, range: range), let r = Range(m.range, in: text) {
+                detail = String(text[r]); break
+            }
+        }
+        if detail.isEmpty, let i = texts.lastIndex(of: title), i + 1 < texts.count {
+            detail = String(texts[i + 1].prefix(80))
+        }
+        return (title.trimmingCharacters(in: .whitespacesAndNewlines), detail)
+    }
+
+    private static func children(_ el: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &value) == .success else { return [] }
+        return value as? [AXUIElement] ?? []
+    }
+}

@@ -1,16 +1,19 @@
 import AppKit
 import SwiftUI
 
-/// What the notch is currently showing.
+/// What the notch is currently showing. `ActivityHub` picks it from all the
+/// active sessions.
 enum NotchState: Equatable {
     /// Nothing to show: the island is the same size and colour as the notch.
     case idle
     /// Claude is working. `progress` is 0...1, or nil when we can't tell (spinner).
     case working(step: String, progress: Double?, startedAt: Date)
-    /// Claude finished. Shows the checkmark for a moment.
+    /// Claude finished. Shows the checkmark; the hub moves on after ~2.3 s.
     case done
     /// Claude is waiting for the user to approve something.
     case permission(title: String, detail: String)
+    /// A conversation is waiting on you (a question, or "needs attention").
+    case needsYou(String)
 }
 
 extension Animation {
@@ -65,8 +68,8 @@ enum NotchMetrics {
     static let canvas = CGSize(width: 640, height: 260)
 }
 
-/// Single source of truth for the island. The demo (and later, Claude itself)
-/// calls `set(_:)`; the view just renders it.
+/// Single source of truth for the island. `ActivityHub` (or the demo) calls
+/// `set(_:)`; the view just renders it.
 @MainActor
 final class NotchModel: ObservableObject {
     @Published private(set) var state: NotchState = .idle
@@ -89,10 +92,12 @@ final class NotchModel: ObservableObject {
         withAnimation(.notch) { isHovering = hovering }
     }
 
-    /// Hover expands the island while Claude is working.
+    /// Hover expands the island while Claude is working or waiting on you.
     var showsStepText: Bool {
-        if case .working = state { return isHovering }
-        return false
+        switch state {
+        case .working, .needsYou: return isHovering
+        default: return false
+        }
     }
 
     /// Whether anything should be drawn at all (on a notch Mac, idle blends in; elsewhere it hides).
@@ -108,7 +113,7 @@ final class NotchModel: ObservableObject {
         switch state {
         case .idle:
             return CGSize(width: base, height: h)
-        case .working:
+        case .working, .needsYou:
             let w = base + NotchMetrics.wing * 2
             guard showsStepText else { return CGSize(width: w, height: h) }
             return CGSize(width: max(w, 320), height: h + NotchMetrics.hoverExtra)
@@ -124,7 +129,7 @@ final class NotchModel: ObservableObject {
     var radii: (top: CGFloat, bottom: CGFloat) {
         switch state {
         case .idle: return (6, 8)
-        case .working, .done: return showsStepText ? (8, 16) : (6, 12)
+        case .working, .done, .needsYou: return showsStepText ? (8, 16) : (6, 12)
         case .permission: return (10, 28)
         }
     }
