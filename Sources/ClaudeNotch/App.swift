@@ -33,7 +33,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Live activity from Claude; shown unless the demo or --show is in control.
     private let hub = ActivityHub()
     private var desktop: ClaudeDesktopSource?
-    private var live: NotchState = .idle
+    private var live: (NotchState, [SessionSummary]) = (.idle, [])
     private var pinned = false
     private var isLive: Bool { !pinned && !(demo?.isRunning ?? false) }
 
@@ -63,11 +63,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         demo = DemoDriver(model: model)
         setUpStatusItem()
 
-        hub.onChange = { [weak self] state in
+        hub.onChange = { [weak self] state, sessions in
             guard let self else { return }
-            self.live = state
-            if debugLogging { log("state → \(state)") }
-            if self.isLive { self.model.set(state) }
+            self.live = (state, sessions)
+            if debugLogging { log("state → \(state)  sessions: \(sessions.map { "\($0.name)[\($0.status)]" })") }
+            if self.isLive { self.model.set(state, sessions: sessions) }
         }
         let desktop = ClaudeDesktopSource(hub: hub)
         desktop.onTrustChange = { [weak self] trusted in self?.accessItem?.isHidden = trusted }
@@ -117,7 +117,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard let demo else { return }
         if demo.isRunning {
             demo.stop()
-            model.set(live) // back to what Claude is actually doing
+            model.set(live.0, sessions: live.1) // back to what Claude is actually doing
         } else {
             demo.start()
         }

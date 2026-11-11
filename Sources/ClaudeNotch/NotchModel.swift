@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// What the notch is currently showing. `ActivityHub` picks it from all the
-/// active sessions.
+/// active sessions; `NotchModel.sessions` holds the full list for hover.
 enum NotchState: Equatable {
     /// Nothing to show: the island is the same size and colour as the notch.
     case idle
@@ -61,6 +61,9 @@ enum NotchMetrics {
     static let wingInset: CGFloat = 12
     /// Extra height when hovering shows the step text.
     static let hoverExtra: CGFloat = 26
+    /// Height of each extra row when hover lists several sessions.
+    static let hoverRow: CGFloat = 20
+    static let maxHoverRows = 4
     /// Extra height of the permission card below the notch.
     static let permissionExtra: CGFloat = 98
     static let permissionWidth: CGFloat = 360
@@ -69,11 +72,13 @@ enum NotchMetrics {
 }
 
 /// Single source of truth for the island. `ActivityHub` (or the demo) calls
-/// `set(_:)`; the view just renders it.
+/// `set(_:sessions:)`; the view just renders it.
 @MainActor
 final class NotchModel: ObservableObject {
     @Published private(set) var state: NotchState = .idle
     @Published var isHovering = false
+    /// Every active session, most urgent first (for the hover list and count badge).
+    @Published var sessions: [SessionSummary] = []
     @Published var geometry = NotchGeometry.current()
     /// Turned off when rendering still images, so badges appear fully drawn.
     var animationsEnabled = true
@@ -82,9 +87,21 @@ final class NotchModel: ObservableObject {
     var onAllow: () -> Void = {}
     var onDeny: () -> Void = {}
 
-    func set(_ newState: NotchState) {
-        guard newState != state else { return }
-        if animationsEnabled { withAnimation(.notch) { state = newState } } else { state = newState }
+    func set(_ newState: NotchState, sessions: [SessionSummary]? = nil) {
+        guard newState != state || (sessions != nil && sessions != self.sessions) else { return }
+        let apply = {
+            self.state = newState
+            if let sessions { self.sessions = sessions }
+        }
+        if animationsEnabled { withAnimation(.notch, apply) } else { apply() }
+    }
+
+    /// Sessions doing something, for the count badge.
+    var activeCount: Int { sessions.count }
+
+    /// Rows the hover list shows (only when there's more than one session).
+    var hoverRows: [SessionSummary] {
+        sessions.count > 1 ? Array(sessions.prefix(NotchMetrics.maxHoverRows)) : []
     }
 
     func setHovering(_ hovering: Bool) {
@@ -116,7 +133,9 @@ final class NotchModel: ObservableObject {
         case .working, .needsYou:
             let w = base + NotchMetrics.wing * 2
             guard showsStepText else { return CGSize(width: w, height: h) }
-            return CGSize(width: max(w, 320), height: h + NotchMetrics.hoverExtra)
+            let rows = CGFloat(max(hoverRows.count, 1))
+            return CGSize(width: max(w, 320),
+                          height: h + NotchMetrics.hoverExtra + (rows - 1) * NotchMetrics.hoverRow)
         case .done:
             return CGSize(width: base + NotchMetrics.wing * 2, height: h)
         case .permission:

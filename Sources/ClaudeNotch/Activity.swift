@@ -18,6 +18,8 @@ struct ActiveSession: Identifiable {
     /// Stable key, e.g. "desktop:Greeting" or "code:<session id>".
     let id: String
     var name: String
+    /// Where it runs, shown in the hover list ("Claude", "Code · CLI", …).
+    var source: String
     var status: Status
     var step: String?
     var startedAt: Date
@@ -40,7 +42,7 @@ final class ActivityHub {
     private let hold: TimeInterval = 2.3
 
     /// Called whenever the notch should change.
-    var onChange: (NotchState) -> Void = { _ in }
+    var onChange: (NotchState, [SessionSummary]) -> Void = { _, _ in }
 
     var sessions: [ActiveSession] {
         bySource.values.flatMap { $0 }
@@ -74,6 +76,7 @@ final class ActivityHub {
 
     private func publish() {
         let all = sessions
+        let summaries = all.map(SessionSummary.init)
         let state: NotchState
         if let p = all.first(where: { $0.status == .permission }), let perm = p.permission {
             state = .permission(title: perm.title, detail: perm.detail)
@@ -87,7 +90,20 @@ final class ActivityHub {
         } else {
             state = .idle
         }
-        onChange(state)
+        onChange(state, summaries)
+    }
+}
+
+/// What the hover list shows for one session.
+struct SessionSummary: Equatable, Identifiable {
+    let id: String
+    var name: String
+    var source: String
+    var status: ActiveSession.Status
+    var step: String?
+
+    init(_ s: ActiveSession) {
+        id = s.id; name = s.name; source = s.source; status = s.status; step = s.step
     }
 }
 

@@ -236,7 +236,7 @@ final class ClaudeDesktopSource {
 
     private func publish(promptOwner: String? = nil) {
         let sessions: [ActiveSession] = tracked.values.map { t in
-            var s = ActiveSession(id: "desktop:\(t.name)", name: t.name,
+            var s = ActiveSession(id: "desktop:\(t.name)", name: t.name, source: "Claude",
                                   status: t.status, step: t.step, startedAt: t.startedAt)
             if t.name == promptOwner, let p = lastPrompt {
                 s.status = .permission

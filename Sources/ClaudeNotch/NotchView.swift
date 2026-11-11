@@ -66,15 +66,23 @@ struct NotchView: View {
         }
     }
 
-    /// What hover reveals: the current step.
-    private var hoverDetail: some View {
-        Text(hoverLine)
-            .font(.system(size: 11, weight: .medium))
-            .foregroundColor(.white.opacity(0.75))
-            .lineLimit(1)
-            .truncationMode(.tail)
-            .frame(height: NotchMetrics.hoverExtra - 6)
+    /// What hover reveals: the current step, or one row per session when several are active.
+    @ViewBuilder private var hoverDetail: some View {
+        if model.hoverRows.isEmpty {
+            Text(hoverLine)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(.white.opacity(0.75))
+                .lineLimit(1)
+                .truncationMode(.tail)
+                .frame(height: NotchMetrics.hoverExtra - 6)
+                .padding(.horizontal, 16)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(model.hoverRows) { SessionRow(session: $0) }
+            }
             .padding(.horizontal, 16)
+            .padding(.top, 2)
+        }
     }
 
     private var hoverLine: String {
@@ -103,12 +111,14 @@ struct NotchView: View {
         case .working(_, let progress, _):
             ProgressRing(progress: progress)
                 .frame(width: 16, height: 16)
+                .overlay(alignment: .topTrailing) { countBadge }
                 .transition(.opacity)
         case .needsYou:
             Circle()
                 .fill(Color.orange)
                 .frame(width: 8, height: 8)
                 .frame(width: 16, height: 16)
+                .overlay(alignment: .topTrailing) { countBadge }
                 .transition(.opacity)
         case .done:
             CheckmarkBadge(animated: model.animationsEnabled)
@@ -135,6 +145,56 @@ struct NotchView: View {
                 .transition(.opacity)
         default:
             Color.clear
+        }
+    }
+}
+
+extension NotchView {
+    /// Small count when more than one session is active.
+    @ViewBuilder var countBadge: some View {
+        if model.activeCount > 1 {
+            Text("\(model.activeCount)")
+                .font(.system(size: 8, weight: .bold).monospacedDigit())
+                .foregroundColor(.black)
+                .frame(minWidth: 11, minHeight: 11)
+                .background(Circle().fill(Color.white))
+                .offset(x: 6, y: -5)
+        }
+    }
+}
+
+/// One line of the hover list: status dot, chat name, and what it's doing.
+struct SessionRow: View {
+    let session: SessionSummary
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Circle().fill(color).frame(width: 6, height: 6)
+            Text(session.name)
+                .foregroundColor(.white.opacity(0.9))
+                .lineLimit(1)
+            Spacer(minLength: 4)
+            Text(session.step ?? status)
+                .foregroundColor(.white.opacity(0.5))
+                .lineLimit(1)
+                .truncationMode(.tail)
+        }
+        .font(.system(size: 11, weight: .medium))
+        .frame(height: NotchMetrics.hoverRow)
+    }
+
+    private var color: Color {
+        switch session.status {
+        case .permission, .needsYou: return .orange
+        case .running: return .white
+        }
+    }
+
+    private var status: String {
+        switch session.status {
+        case .permission: return "needs permission"
+        case .needsYou: return "waiting for you"
+        case .running: return session.source
         }
     }
 }
