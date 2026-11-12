@@ -33,6 +33,7 @@ final class ClaudeDesktopSource {
         var startedAt: Date
         var lastSeen: Date
         var step: String?
+        var progress: Double?
         /// When the row was first seen on screen without its "Running" label.
         var stoppedSince: Date?
         /// Pseudo-session for the open chat ("Stop" showing but no sidebar row).
@@ -198,6 +199,7 @@ final class ClaudeDesktopSource {
         // 3. Step text, "Asking a question" and prompts belong to the open chat.
         if let current {
             tracked[current]?.step = scan.step
+            tracked[current]?.progress = scan.progress
             if scan.isAskingQuestion { tracked[current]?.status = .needsYou }
         }
         let prompt = scan.permission
@@ -238,6 +240,7 @@ final class ClaudeDesktopSource {
         let sessions: [ActiveSession] = tracked.values.map { t in
             var s = ActiveSession(id: "desktop:\(t.name)", name: t.name, source: "Claude",
                                   status: t.status, step: t.step, startedAt: t.startedAt)
+            s.progress = t.progress
             if t.name == promptOwner, let p = lastPrompt {
                 s.status = .permission
                 s.permission = .init(title: p.title, detail: p.detail) { [weak self] allow in

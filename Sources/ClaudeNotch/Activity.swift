@@ -22,6 +22,8 @@ struct ActiveSession: Identifiable {
     var source: String
     var status: Status
     var step: String?
+    /// 0...1 when the session shows a checklist ("Step 2 of 5", Claude Code's todo list).
+    var progress: Double?
     var startedAt: Date
     var permission: Permission?
 }
@@ -84,7 +86,7 @@ final class ActivityHub {
             state = .done
         } else if let first = all.first(where: { $0.status == .running }) {
             let earliest = all.filter { $0.status == .running }.map(\.startedAt).min() ?? first.startedAt
-            state = .working(step: first.step ?? "Working…", progress: nil, startedAt: earliest)
+            state = .working(step: first.step ?? "Working…", progress: first.progress, startedAt: earliest)
         } else if let waiting = all.first(where: { $0.status == .needsYou }) {
             state = .needsYou(waiting.name)
         } else {

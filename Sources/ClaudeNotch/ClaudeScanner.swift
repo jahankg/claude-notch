@@ -49,6 +49,8 @@ struct ClaudeScan {
     /// Every button label on screen, to check whether a session's row is still visible.
     var buttonLabels: Set<String> = []
     var permission: PermissionPrompt?
+    /// "Step 2 of 5" from a checklist card in the open chat, as 0...1.
+    var progress: Double?
     var nodeCount = 0
     var duration: TimeInterval = 0
 
@@ -114,6 +116,7 @@ enum ClaudeScanner {
             }
             result.buttonLabels.insert(label)
             if l == "asking a question" { result.isAskingQuestion = true }
+            if let p = parseStepProgress(label) { result.progress = p }
             if let session = parseSession(label) {
                 result.sessions.append(session)
             } else if label.hasSuffix(" running") {
@@ -139,6 +142,14 @@ enum ClaudeScanner {
         }
         result.duration = Date().timeIntervalSince(started)
         return result
+    }
+
+    /// "… Step 2 of 5: Write the tests" → 0.2 (steps before the current one are done).
+    static func parseStepProgress(_ label: String) -> Double? {
+        guard let r = label.range(of: #"Step (\d+) of (\d+)"#, options: .regularExpression) else { return nil }
+        let nums = label[r].split(separator: " ").compactMap { Int($0) }
+        guard nums.count == 2, nums[1] > 0, nums[0] >= 1, nums[0] <= nums[1] else { return nil }
+        return Double(nums[0] - 1) / Double(nums[1])
     }
 
     // MARK: - Session rows
