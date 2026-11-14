@@ -33,6 +33,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Live activity from Claude; shown unless the demo or --show is in control.
     private let hub = ActivityHub()
     private var desktop: ClaudeDesktopSource?
+    private var code: CodeHookSource?
+    private let hookServer = HookServer()
     private var live: (NotchState, [SessionSummary]) = (.idle, [])
     private var pinned = false
     private var isLive: Bool { !pinned && !(demo?.isRunning ?? false) }
@@ -73,6 +75,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         desktop.onTrustChange = { [weak self] trusted in self?.accessItem?.isHidden = trusted }
         self.desktop = desktop
         desktop.start()
+
+        // Claude Code (CLI, VS Code, Code tab) talks to us through hooks.
+        let code = CodeHookSource(hub: hub)
+        self.code = code
+        hookServer.onMessage = { [weak code] in code?.handle($0) }
+        do { try hookServer.start() } catch { print("⚠ couldn't open \(HookServer.socketPath): \(error)") }
 
         if args.contains("--demo") { toggleDemo() }
         if let i = args.firstIndex(of: "--show"), i + 1 < args.count {
@@ -132,6 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func quit() {
+        hookServer.stop()
         NSApp.terminate(nil)
     }
 }
