@@ -7,6 +7,8 @@ import SwiftUI
 ///   ClaudeNotch --demo          also loop through every state
 ///   ClaudeNotch --show <state>  hold one state (working | done | permission) for development
 ///   ClaudeNotch --render <dir>  write a PNG of each state and quit (no screen recording needed)
+///   ClaudeNotch --install-hooks <settings.json>    add the Claude Code hooks to that file and quit
+///   ClaudeNotch --uninstall-hooks <settings.json>  remove them and quit
 ///   ClaudeNotch --debug         log every scan and state change (includes chat titles; nothing is saved)
 @main
 enum ClaudeNotchMain {
@@ -45,6 +47,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             StillRenderer.renderAll(to: URL(fileURLWithPath: args[i + 1]))
             NSApp.terminate(nil)
             return
+        }
+
+        for (flag, install) in [("--install-hooks", true), ("--uninstall-hooks", false)] {
+            if let i = args.firstIndex(of: flag), i + 1 < args.count {
+                let url = URL(fileURLWithPath: args[i + 1])
+                do {
+                    if install { try HookInstaller.installHelper() }
+                    let backup = install ? try HookInstaller.install(into: url) : try HookInstaller.uninstall(from: url)
+                    print("✓ \(install ? "installed into" : "removed from") \(url.path)" + (backup.map { " (backup: \($0.path))" } ?? ""))
+                } catch {
+                    print("✗ \(error)")
+                }
+                exit(0)
+            }
         }
 
         debugLogging = args.contains("--debug")
