@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var desktop: ClaudeDesktopSource?
     private var code: CodeHookSource?
     private let hookServer = HookServer()
+    private var hooksItem: NSMenuItem?
     private var live: (NotchState, [SessionSummary]) = (.idle, [])
     private var pinned = false
     private var isLive: Bool { !pinned && !(demo?.isRunning ?? false) }
@@ -123,6 +124,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         access.isHidden = desktop?.isTrusted ?? AXIsProcessTrusted()
         menu.addItem(access)
         accessItem = access
+        let hooks = NSMenuItem(title: "", action: #selector(toggleHooks), keyEquivalent: "")
+        hooks.target = self
+        menu.addItem(hooks)
+        hooksItem = hooks
+        refreshHooksItem()
         menu.addItem(.separator())
         let demoItem = NSMenuItem(title: "Demo", action: #selector(toggleDemo), keyEquivalent: "d")
         demoItem.target = self
@@ -153,6 +159,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary
         _ = AXIsProcessTrustedWithOptions(options)
         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!)
+    }
+
+    private func refreshHooksItem() {
+        hooksItem?.title = HookInstaller.isInstalled() ? "Uninstall Claude Code Hooks…" : "Install Claude Code Hooks…"
+    }
+
+    /// Adds or removes our hooks in ~/.claude/settings.json, after asking.
+    @objc private func toggleHooks() {
+        let installed = HookInstaller.isInstalled()
+        let alert = NSAlert()
+        alert.messageText = installed ? "Remove ClaudeNotch's Claude Code hooks?" : "Connect Claude Code to the notch?"
+        alert.informativeText = installed
+            ? "Removes only ClaudeNotch's entries from ~/.claude/settings.json. A backup is saved next to it."
+            : "Adds hooks to ~/.claude/settings.json so Claude Code in the terminal, VS Code and the Claude app's Code tab shows up in the notch, and permission prompts can be answered from it. Your existing hooks are kept and a backup is saved next to the file. If ClaudeNotch isn't running, the hooks do nothing."
+        alert.addButton(withTitle: installed ? "Remove" : "Install")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        guard alert.runModal() == .alertFirstButtonReturn else { return }
+        do {
+            if installed {
+                try HookInstaller.uninstall()
+            } else {
+                try HookInstaller.installHelper()
+                try HookInstaller.install()
+            }
+        } catch {
+            let failure = NSAlert(error: error)
+            failure.runModal()
+        }
+        refreshHooksItem()
     }
 
     @objc private func quit() {
