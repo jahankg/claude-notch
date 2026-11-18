@@ -254,11 +254,11 @@ struct PermissionCard: View {
                 Spacer(minLength: 0)
             }
 
-            // Row 2: two equal-width capsules.
+            // Row 2: two equal-width capsules. ⌃⌥D = Deny, ⌃⌥A = Allow (see PermissionHotKeys).
             HStack(spacing: 8) {
-                Button(action: onDeny) { Text("Deny").frame(maxWidth: .infinity) }
+                Button(action: onDeny) { Self.label("Deny", hint: "⌃⌥D") }
                     .buttonStyle(CapsuleButtonStyle(prominent: false))
-                Button(action: onAllow) { Text("Allow").frame(maxWidth: .infinity) }
+                Button(action: onAllow) { Self.label("Allow", hint: "⌃⌥A") }
                     .buttonStyle(CapsuleButtonStyle(prominent: true))
             }
         }
@@ -266,6 +266,17 @@ struct PermissionCard: View {
         .padding(.top, 6)
         .padding(.bottom, 16)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Button title with its global shortcut in small, faded type.
+    static func label(_ title: String, hint: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+            Text(hint)
+                .font(.system(size: 10, weight: .medium))
+                .opacity(0.45)
+        }
+        .frame(maxWidth: .infinity)
     }
 
     /// "/Users/you/Downloads" → "~/Downloads".

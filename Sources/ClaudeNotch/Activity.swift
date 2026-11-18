@@ -70,7 +70,7 @@ final class ActivityHub {
         publish()
     }
 
-    /// The notch's Allow / Deny.
+    /// The notch's Allow / Deny (click or ⌃⌥A / ⌃⌥D).
     func respond(allow: Bool) {
         guard let s = sessions.first(where: { $0.status == .permission }), let p = s.permission else { return }
         p.respond(allow)

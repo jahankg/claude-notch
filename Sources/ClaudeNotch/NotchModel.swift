@@ -83,7 +83,7 @@ final class NotchModel: ObservableObject {
     /// Turned off when rendering still images, so badges appear fully drawn.
     var animationsEnabled = true
 
-    /// Called by the permission card's buttons.
+    /// Called by the permission card's buttons (and ⌃⌥A / ⌃⌥D).
     var onAllow: () -> Void = {}
     var onDeny: () -> Void = {}
 

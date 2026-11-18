@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// ClaudeNotch: a lowkey Dynamic Island for Claude on macOS.
@@ -31,6 +32,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var statusItem: NSStatusItem?
     private var demoItem: NSMenuItem?
     private var accessItem: NSMenuItem?
+    private let hotKeys = PermissionHotKeys()
+    private var stateWatch: AnyCancellable?
 
     /// Live activity from Claude; shown unless the demo or --show is in control.
     private let hub = ActivityHub()
@@ -66,7 +69,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         debugLogging = args.contains("--debug")
 
-        // Notch buttons answer the real prompt when live.
+        // Notch buttons (and ⌃⌥A / ⌃⌥D) answer the real prompt when live.
         model.onAllow = { [weak self] in
             guard let self else { return }
             if debugLogging { log("Allow tapped") }
@@ -76,6 +79,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             if debugLogging { log("Deny tapped") }
             if self.isLive { self.hub.respond(allow: false) } else { self.model.set(.idle) }
+        }
+
+        // ⌃⌥A / ⌃⌥D exist only while a permission card is on screen.
+        hotKeys.onAllow = { [weak self] in self?.model.onAllow() }
+        hotKeys.onDeny = { [weak self] in self?.model.onDeny() }
+        stateWatch = model.$state.sink { [weak self] state in
+            guard let self else { return }
+            if case .permission = state { self.hotKeys.register() } else { self.hotKeys.unregister() }
         }
 
         window = NotchWindowController(model: model)
