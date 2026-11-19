@@ -74,8 +74,10 @@ final class CodeHookSource {
                 Task { @MainActor in self?.promptClosed(id: id) }
             }
         case "Notification":
+            let kind = e["notification_type"] as? String ?? ""
             let text = (e["message"] as? String ?? "").lowercased()
-            if t.status != .permission, text.contains("waiting for your input") || text.contains("idle") {
+            if t.status != .permission,
+               kind == "idle_prompt" || text.contains("waiting for your input") || text.contains("idle") {
                 t.status = .needsYou
             }
         case "Stop":
