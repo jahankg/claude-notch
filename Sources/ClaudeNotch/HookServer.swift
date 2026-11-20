@@ -34,6 +34,8 @@ final class HookServer {
                     DispatchQueue.main.async { cb?() }
                 }
             }
+            // The fd is closed only after the source lets go of it (libdispatch requires this).
+            watch.setCancelHandler { close(fd) }
             eofWatch = watch
             watch.resume()
         }
@@ -55,8 +57,7 @@ final class HookServer {
         private func closeLocked() {
             guard !closed else { return }
             closed = true
-            eofWatch?.cancel()
-            close(fd)
+            eofWatch?.cancel() // its cancel handler closes the fd
         }
 
         var isOpen: Bool { lock.lock(); defer { lock.unlock() }; return !closed }
@@ -76,27 +77,36 @@ final class HookServer {
                                                 attributes: [.posixPermissions: 0o700])
         unlink(Self.socketPath) // leftover from a previous run
 
-        listenFD = socket(AF_UNIX, SOCK_STREAM, 0)
-        guard listenFD >= 0 else { throw POSIXError(.EIO) }
         var addr = sockaddr_un()
         addr.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(Self.socketPath.utf8)
+        // sun_path holds 104 bytes including the terminator; a very long home path won't fit.
+        guard bytes.count < MemoryLayout.size(ofValue: addr.sun_path) else { throw POSIXError(.ENAMETOOLONG) }
+        listenFD = socket(AF_UNIX, SOCK_STREAM, 0)
+        guard listenFD >= 0 else { throw POSIXError(.EIO) }
         withUnsafeMutableBytes(of: &addr.sun_path) { buf in for (i, b) in bytes.enumerated() { buf[i] = b } }
         let bound = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(listenFD, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
         }
-        guard bound == 0, listen(listenFD, 16) == 0 else { throw POSIXError(.EADDRINUSE) }
+        guard bound == 0, listen(listenFD, 16) == 0 else {
+            close(listenFD)
+            listenFD = -1
+            throw POSIXError(.EADDRINUSE)
+        }
         chmod(Self.socketPath, 0o600) // only you can talk to the notch
 
-        let source = DispatchSource.makeReadSource(fileDescriptor: listenFD, queue: queue)
+        let fd = listenFD
+        let source = DispatchSource.makeReadSource(fileDescriptor: fd, queue: queue)
         source.setEventHandler { [weak self] in self?.acceptOne() }
+        source.setCancelHandler { close(fd) }
         source.resume()
         acceptSource = source
     }
 
     func stop() {
-        acceptSource?.cancel()
-        if listenFD >= 0 { close(listenFD) }
+        acceptSource?.cancel() // closes the listening socket
+        acceptSource = nil
+        listenFD = -1
         unlink(Self.socketPath)
     }
 
