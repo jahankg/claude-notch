@@ -21,8 +21,9 @@ extension Animation {
     static let notch = Animation.spring(response: 0.35, dampingFraction: 0.8)
 }
 
-/// Where the island lives: it hangs from the notch, or on a display without one,
-/// from the middle of the menu bar (and stays hidden while idle).
+/// Where the island lives. On a display with a notch it hangs from the notch;
+/// anywhere else (Macs without a notch, external displays) it's a floating pill
+/// just below the menu bar.
 struct NotchGeometry: Equatable {
     var hasNotch: Bool
     var notchWidth: CGFloat
@@ -30,6 +31,8 @@ struct NotchGeometry: Equatable {
     var centerX: CGFloat
     /// Top edge of the island in screen coordinates.
     var top: CGFloat
+
+    var isPill: Bool { !hasNotch }
 
     /// The built-in notch display if there is one, else the menu-bar display.
     static func current() -> NotchGeometry {
@@ -46,10 +49,12 @@ struct NotchGeometry: Equatable {
             return NotchGeometry(hasNotch: true, notchWidth: width, notchHeight: s.safeAreaInsets.top,
                                  centerX: center, top: s.frame.maxY)
         }
-        // No notch: a notch-sized island hanging from the middle of the menu bar.
-        let frame = (target ?? NSScreen.main)?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
-        return NotchGeometry(hasNotch: false, notchWidth: 200, notchHeight: NSStatusBar.system.thickness,
-                             centerX: frame.midX, top: frame.maxY)
+        // No notch here: a pill floating just under the menu bar.
+        let s = target ?? NSScreen.main ?? screens.first
+        let frame = s?.frame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let menuBarBottom = min(s?.visibleFrame.maxY ?? frame.maxY, frame.maxY - NSStatusBar.system.thickness)
+        return NotchGeometry(hasNotch: false, notchWidth: 0, notchHeight: NotchMetrics.pillHeight,
+                             centerX: frame.midX, top: menuBarBottom - 6)
     }
 }
 
@@ -64,6 +69,8 @@ enum NotchMetrics {
     /// Height of each extra row when hover lists several sessions.
     static let hoverRow: CGFloat = 20
     static let maxHoverRows = 4
+    /// Height of the floating pill used where there's no notch.
+    static let pillHeight: CGFloat = 28
     /// Extra height of the permission card below the notch.
     static let permissionExtra: CGFloat = 98
     static let permissionWidth: CGFloat = 360
@@ -146,6 +153,10 @@ final class NotchModel: ObservableObject {
 
     /// Corner radii: (outward flare at the top, rounding at the bottom).
     var radii: (top: CGFloat, bottom: CGFloat) {
+        if geometry.isPill {
+            if case .permission = state { return (0, 28) }
+            return (0, min(islandSize.height / 2, 18))
+        }
         switch state {
         case .idle: return (6, 8)
         case .working, .done, .needsYou: return showsStepText ? (8, 16) : (6, 12)

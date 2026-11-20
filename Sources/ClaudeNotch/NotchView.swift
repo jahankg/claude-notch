@@ -5,6 +5,8 @@ import SwiftUI
 struct NotchShape: Shape {
     var topRadius: CGFloat
     var bottomRadius: CGFloat
+    /// No notch to hang from: a plain rounded pill.
+    var pill = false
 
     var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(topRadius, bottomRadius) }
@@ -12,6 +14,7 @@ struct NotchShape: Shape {
     }
 
     func path(in r: CGRect) -> Path {
+        if pill { return Path(roundedRect: r, cornerRadius: min(bottomRadius, r.height / 2), style: .continuous) }
         let t = topRadius
         let b = min(bottomRadius, (r.height - t) , (r.width - 2 * t) / 2)
         var p = Path()
@@ -36,10 +39,13 @@ struct NotchView: View {
     var body: some View {
         let size = model.islandSize
         let r = model.radii
-        let shape = NotchShape(topRadius: r.top, bottomRadius: r.bottom)
+        let pill = model.geometry.isPill
+        let shape = NotchShape(topRadius: r.top, bottomRadius: r.bottom, pill: pill)
 
         ZStack(alignment: .top) {
             shape.fill(Color.black)
+            // A floating pill sits over other windows, so give it a faint edge.
+            if pill { shape.stroke(Color.white.opacity(0.14), lineWidth: 1) }
             content
                 .frame(width: size.width, height: size.height, alignment: .top)
         }

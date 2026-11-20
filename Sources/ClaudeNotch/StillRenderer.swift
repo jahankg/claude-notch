@@ -8,6 +8,8 @@ enum StillRenderer {
     static func renderAll(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let started = Date().addingTimeInterval(-7)
+        let pill = NotchGeometry(hasNotch: false, notchWidth: 0, notchHeight: NotchMetrics.pillHeight,
+                                 centerX: 0, top: 0)
         let cases: [(String, NotchState, Bool)] = [
             ("1-idle", .idle, false),
             ("2-working-spinner", .working(step: "Thinking…", progress: nil, startedAt: started), false),
@@ -16,18 +18,23 @@ enum StillRenderer {
             ("5-done", .done, false),
             ("6-permission", .permission(title: "Claude wants to access a folder",
                                          detail: "~/Downloads"), false),
+            ("9-pill-working", .working(step: "Thinking…", progress: 0.4, startedAt: started), false),
+            ("10-pill-done", .done, false),
         ]
         for (name, state, hover) in cases {
             let model = NotchModel()
             model.animationsEnabled = false
             model.set(state)
             model.isHovering = hover
+            if name.contains("pill") { model.geometry = pill }
+            let topStrip: CGFloat = name.contains("pill") ? 24 : model.geometry.notchHeight
+            let pad: CGFloat = name.contains("pill") ? 30 : 0
 
             // Grey backdrop with a lighter strip standing in for the menu bar.
             let view = ZStack(alignment: .top) {
                 Color(white: 0.82)
-                Color(white: 0.92).frame(height: model.geometry.notchHeight)
-                NotchView(model: model)
+                Color(white: 0.92).frame(height: topStrip)
+                NotchView(model: model).padding(.top, pad)
             }
             .frame(width: NotchMetrics.canvas.width, height: 200)
 
