@@ -34,6 +34,7 @@ final class ClaudeDesktopSource {
         var lastSeen: Date
         var step: String?
         var progress: Double?
+        var row: AXUIElement?
         /// When the row was first seen on screen without its "Running" label.
         var stoppedSince: Date?
         /// Pseudo-session for the open chat ("Stop" showing but no sidebar row).
@@ -180,6 +181,7 @@ final class ClaudeDesktopSource {
                                                startedAt: now, lastSeen: now)
             t.status = s.status == .running ? .running : .needsYou
             t.lastSeen = now
+            t.row = s.row
             t.stoppedSince = nil
             tracked[s.name] = t
         }
@@ -247,6 +249,8 @@ final class ClaudeDesktopSource {
                     self?.press(allow ? p.allow : p.deny, label: allow ? p.allowLabel : p.denyLabel)
                 }
             }
+            let row = t.row
+            s.open = { [weak self] in self?.open(row: row) }
             return s
         }
         hub.update(source: Self.sourceName, sessions: sessions)
@@ -264,6 +268,13 @@ final class ClaudeDesktopSource {
                 self?.requestScan(after: 0.2)
             }
         }
+    }
+
+    /// Brings Claude forward and opens the chat by pressing its sidebar row.
+    private func open(row: AXUIElement?) {
+        app?.activate()
+        guard let row else { return }
+        queue.async { _ = AXUIElementPerformAction(row, kAXPressAction as CFString) }
     }
 
     /// "Greeting - Claude" → "Greeting".

@@ -93,6 +93,8 @@ final class NotchModel: ObservableObject {
     /// Called by the permission card's buttons (and ⌃⌥A / ⌃⌥D).
     var onAllow: () -> Void = {}
     var onDeny: () -> Void = {}
+    /// Tapping the island (outside the buttons): open the conversation.
+    var onTap: () -> Void = {}
 
     func set(_ newState: NotchState, sessions: [SessionSummary]? = nil) {
         guard newState != state || (sessions != nil && sessions != self.sessions) else { return }

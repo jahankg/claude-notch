@@ -65,6 +65,7 @@ let env = ProcessInfo.processInfo.environment
 let message: [String: Any] = [
     "v": 1,
     "host": hostApp(),
+    "term_program": env["TERM_PROGRAM"] ?? "",
     "event": event,
 ]
 guard var line = try? JSONSerialization.data(withJSONObject: message) else { exit(0) }

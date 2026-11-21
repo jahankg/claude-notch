@@ -32,6 +32,8 @@ struct ClaudeScan {
         enum Status { case running, needsYou }
         var name: String
         var status: Status
+        /// The sidebar row, so tapping the notch can open this chat.
+        let row: AXUIElement
     }
 
     /// Whether any Claude window is open; with no window there is nothing to read.
@@ -117,7 +119,7 @@ enum ClaudeScanner {
             result.buttonLabels.insert(label)
             if l == "asking a question" { result.isAskingQuestion = true }
             if let p = parseStepProgress(label) { result.progress = p }
-            if let session = parseSession(label) {
+            if let session = parseSession(label, element) {
                 result.sessions.append(session)
             } else if label.hasSuffix(" running") {
                 // Lower-case "running" is a transcript step; capitalised "Running" is a session row.
@@ -160,17 +162,17 @@ enum ClaudeScanner {
     ///   "the notch thread — Needs attention", "…, needs attention: …" → needs you
     /// Project-level summaries ("Claude Indicator Notch, Running", "1 thread waiting on you")
     /// are skipped because the thread rows under them are already counted.
-    static func parseSession(_ label: String) -> ClaudeScan.Session? {
+    static func parseSession(_ label: String, _ row: AXUIElement) -> ClaudeScan.Session? {
         if label.hasSuffix(", Running") || label.lowercased().contains("waiting on you") { return nil }
         for (suffix, status) in [(" — Working", ClaudeScan.Session.Status.running),
                                  (" Running", .running),
                                  (" — Needs attention", .needsYou),
                                  (" Awaiting answer", .needsYou)] where label.hasSuffix(suffix) {
             let name = String(label.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
-            return name.isEmpty ? nil : .init(name: name, status: status)
+            return name.isEmpty ? nil : .init(name: name, status: status, row: row)
         }
         if let r = label.range(of: ", needs attention") {
-            return .init(name: String(label[..<r.lowerBound]), status: .needsYou)
+            return .init(name: String(label[..<r.lowerBound]), status: .needsYou, row: row)
         }
         return nil
     }

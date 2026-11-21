@@ -26,6 +26,8 @@ struct ActiveSession: Identifiable {
     var progress: Double?
     var startedAt: Date
     var permission: Permission?
+    /// Brings this conversation to the front.
+    var open: (() -> Void)?
 }
 
 /// Merges sessions from every source and decides what the notch shows.
@@ -74,6 +76,11 @@ final class ActivityHub {
     func respond(allow: Bool) {
         guard let s = sessions.first(where: { $0.status == .permission }), let p = s.permission else { return }
         p.respond(allow)
+    }
+
+    /// Tapping the notch: open the most urgent conversation.
+    func openMostUrgent() {
+        sessions.first?.open?()
     }
 
     private func publish() {

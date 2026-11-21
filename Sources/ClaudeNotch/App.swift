@@ -80,6 +80,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if debugLogging { log("Deny tapped") }
             if self.isLive { self.hub.respond(allow: false) } else { self.model.set(.idle) }
         }
+        model.onTap = { [weak self] in
+            guard let self, self.isLive else { return }
+            self.hub.openMostUrgent()
+        }
 
         // ⌃⌥A / ⌃⌥D exist only while a permission card is on screen.
         hotKeys.onAllow = { [weak self] in self?.model.onAllow() }

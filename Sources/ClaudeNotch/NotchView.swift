@@ -51,6 +51,9 @@ struct NotchView: View {
         }
         .frame(width: size.width + 2 * r.top, height: size.height)
         .clipShape(shape)
+        .contentShape(shape)
+        // Tapping the island opens the conversation (the permission card's buttons take their own taps).
+        .onTapGesture { model.onTap() }
         .opacity(model.isVisible ? 1 : 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }

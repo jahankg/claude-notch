@@ -8,6 +8,7 @@ import Foundation
 final class HookServer {
     struct Message {
         let host: String
+        let termProgram: String
         let event: [String: Any]
         /// Present only for PermissionRequest: the line back to the waiting helper.
         let connection: Connection?
@@ -133,6 +134,7 @@ final class HookServer {
         let connection = isPermission ? Connection(fd: client, queue: queue) : nil
         if !isPermission { close(client) }
         let message = Message(host: obj["host"] as? String ?? "CLI",
+                              termProgram: obj["term_program"] as? String ?? "",
                               event: event, connection: connection)
         DispatchQueue.main.async { [weak self] in self?.onMessage(message) }
     }

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 /// Claude Code sessions (CLI, VS Code extension, the desktop app's Code tab),
 /// reported through hooks via `HookServer`.
@@ -20,6 +20,7 @@ final class CodeHookSource {
     private struct Tracked {
         var name: String
         var host: String
+        var termProgram: String
         var status: ActiveSession.Status
         var step: String?
         var progress: Double?
@@ -46,7 +47,7 @@ final class CodeHookSource {
         if debugLogging { log("hook \(event) from \(message.host) session \(id.prefix(8)) in \((cwd as NSString).lastPathComponent)") }
 
         var t = sessions[id] ?? Tracked(name: cwd.isEmpty ? "Claude Code" : (cwd as NSString).lastPathComponent,
-                                        host: message.host,
+                                        host: message.host, termProgram: message.termProgram,
                                         status: .running, startedAt: now, lastEvent: now)
         t.lastEvent = now
 
@@ -149,9 +150,33 @@ final class CodeHookSource {
             } else if t.status == .permission {
                 s.status = .needsYou
             }
+            let term = t.termProgram, host = t.host, folder = t.name
+            s.open = { Self.bringForward(host: host, termProgram: term, folder: folder) }
             return s
         }
         hub.update(source: Self.sourceName, sessions: list)
+    }
+
+    /// Brings the app this session runs in to the front, and if one of its windows
+    /// mentions the project folder (VS Code and most terminals put it in the title), that window.
+    static func bringForward(host: String, termProgram: String, folder: String) {
+        let ids: [String]
+        switch host {
+        case "Desktop": ids = ["com.anthropic.claudefordesktop"]
+        case "VS Code": ids = ["com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92"] // VS Code, Cursor
+        default:
+            ids = [
+                "Apple_Terminal": "com.apple.Terminal", "iTerm.app": "com.googlecode.iterm2",
+                "WarpTerminal": "dev.warp.Warp-Stable", "ghostty": "com.mitchellh.ghostty",
+                "vscode": "com.microsoft.VSCode",
+            ][termProgram].map { [$0] } ?? ["com.apple.Terminal"]
+        }
+        for id in ids {
+            if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first {
+                WindowRaiser.raise(app: app, titleContaining: folder)
+                return
+            }
+        }
     }
 
     // MARK: - Progress
