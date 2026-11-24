@@ -21,6 +21,7 @@ enum StillRenderer {
             ("9-pill-working", .working(step: "Thinking…", progress: 0.4, startedAt: started), false),
             ("10-pill-done", .done, false),
         ]
+        renderSettings(to: dir.appendingPathComponent("settings.png"))
         for (name, state, hover) in cases {
             let model = NotchModel()
             model.animationsEnabled = false
@@ -50,5 +51,19 @@ enum StillRenderer {
             try? png.write(to: url)
             print("✓ \(url.path)")
         }
+    }
+
+    /// The Settings window, drawn offscreen (AppKit controls don't go through ImageRenderer).
+    static func renderSettings(to url: URL) {
+        let host = NSHostingView(rootView: SettingsView(settings: .shared, hooksInstalled: { false }, toggleHooks: {}))
+        let size = host.fittingSize
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.contentView = host
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        try? rep.representation(using: .png, properties: [:])?.write(to: url)
+        print("✓ \(url.path)")
     }
 }

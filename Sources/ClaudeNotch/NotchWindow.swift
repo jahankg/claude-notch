@@ -54,6 +54,16 @@ final class NotchWindowController {
                                                object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.reposition() }
         }
+        // "The display I'm using": follow the frontmost app to its display.
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification,
+                                                          object: nil, queue: .main) { [weak self] _ in
+            Task { @MainActor in
+                guard AppSettings.shared.display == "active" else { return }
+                // NSScreen.main updates a moment after activation.
+                try? await Task.sleep(nanoseconds: 150_000_000)
+                self?.reposition()
+            }
+        }
         // Poll the pointer instead of using tracking areas: the panel ignores the
         // mouse most of the time, so it can't receive enter/exit events itself.
         mouseTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 30.0, repeats: true) { [weak self] _ in
@@ -63,7 +73,7 @@ final class NotchWindowController {
 
     /// Place the fixed-size canvas so its top centre sits on the notch.
     func reposition() {
-        let g = NotchGeometry.current()
+        let g = NotchGeometry.current(display: AppSettings.shared.display)
         if g != model.geometry { model.geometry = g }
         let c = NotchMetrics.canvas
         panel.setFrame(NSRect(x: g.centerX - c.width / 2, y: g.top - c.height,

@@ -75,8 +75,11 @@ guard sent == line.count, isPermission else { close(fd); exit(0) }
 
 // MARK: - Wait for the notch's answer (PermissionRequest only)
 
-// CLAUDE_NOTCH_WAIT, else 30 s.
-let wait = Int(env["CLAUDE_NOTCH_WAIT"] ?? "") ?? 30
+// CLAUDE_NOTCH_WAIT, else the app's setting (~/.claude-notch/config.json), else 30 s.
+let configured = (try? Data(contentsOf: URL(fileURLWithPath: NSHomeDirectory() + "/.claude-notch/config.json")))
+    .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }?["wait"] as? Int
+// A wait of 0 would block forever, and Claude Code stops the hook after 60 s.
+let wait = min(max(Int(env["CLAUDE_NOTCH_WAIT"] ?? "") ?? configured ?? 30, 1), 55)
 var timeout = timeval(tv_sec: wait, tv_usec: 0)
 setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
 

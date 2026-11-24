@@ -10,6 +10,7 @@ import SwiftUI
 ///   ClaudeNotch --render <dir>  write a PNG of each state and quit (no screen recording needed)
 ///   ClaudeNotch --install-hooks <settings.json>    add the Claude Code hooks to that file and quit
 ///   ClaudeNotch --uninstall-hooks <settings.json>  remove them and quit
+///   ClaudeNotch --settings      open the Settings window at launch
 ///   ClaudeNotch --debug         log every scan and state change (includes chat titles; nothing is saved)
 @main
 enum ClaudeNotchMain {
@@ -41,6 +42,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var code: CodeHookSource?
     private let hookServer = HookServer()
     private var hooksItem: NSMenuItem?
+    private let settings = AppSettings.shared
+    private let settingsWindow = SettingsWindowController()
+    private var settingsWatch: AnyCancellable?
     private var live: (NotchState, [SessionSummary]) = (.idle, [])
     private var pinned = false
     private var isLive: Bool { !pinned && !(demo?.isRunning ?? false) }
@@ -81,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if self.isLive { self.hub.respond(allow: false) } else { self.model.set(.idle) }
         }
         model.onTap = { [weak self] in
-            guard let self, self.isLive else { return }
+            guard let self, self.isLive, self.settings.tapToJump else { return }
             self.hub.openMostUrgent()
         }
 
@@ -96,6 +100,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window = NotchWindowController(model: model)
         demo = DemoDriver(model: model)
         setUpStatusItem()
+
+        // Settings that change how the hub and the notch behave.
+        hub.holdTime = { [weak self] in self?.settings.checkmarkHold ?? 2.3 }
+        hub.onFinished = { [weak self] _ in
+            guard let self, self.settings.soundOnDone else { return }
+            Self.doneSound?.play()
+        }
+        settingsWatch = settings.objectWillChange.sink { [weak self] in
+            // objectWillChange fires before the new value lands.
+            DispatchQueue.main.async { self?.applySettings() }
+        }
+        applySettings()
+        settingsWindow.toggleHooks = { [weak self] in self?.toggleHooks() }
 
         hub.onChange = { [weak self] state, sessions in
             guard let self else { return }
@@ -115,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do { try hookServer.start() } catch { print("⚠ couldn't open \(HookServer.socketPath): \(error)") }
 
         if args.contains("--demo") { toggleDemo() }
+        if args.contains("--settings") { openSettings() }
         if let i = args.firstIndex(of: "--show"), i + 1 < args.count {
             pinned = true
             switch args[i + 1] {
@@ -145,6 +163,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hooksItem = hooks
         refreshHooksItem()
         menu.addItem(.separator())
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
         let demoItem = NSMenuItem(title: "Demo", action: #selector(toggleDemo), keyEquivalent: "d")
         demoItem.target = self
         menu.addItem(demoItem)
@@ -156,6 +177,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         item.menu = menu
         statusItem = item
         self.demoItem = demoItem
+    }
+
+    @objc private func openSettings() {
+        settingsWindow.show()
+    }
+
+    /// A short, quiet sound for "done" (only when turned on in Settings).
+    private static let doneSound: NSSound? = {
+        let sound = NSSound(named: "Tink")
+        sound?.volume = 0.35
+        return sound
+    }()
+
+    private func applySettings() {
+        window?.reposition()
     }
 
     @objc private func toggleDemo() {

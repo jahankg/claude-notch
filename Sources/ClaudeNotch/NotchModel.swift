@@ -34,10 +34,12 @@ struct NotchGeometry: Equatable {
 
     var isPill: Bool { !hasNotch }
 
-    /// The built-in notch display if there is one, else the menu-bar display.
-    static func current() -> NotchGeometry {
+    /// `display`: "notch" = the built-in notch display if there is one, else the menu-bar display;
+    /// "active" = the display you're working on (the one with the key window).
+    static func current(display: String = "notch") -> NotchGeometry {
         let screens = NSScreen.screens
-        let target = screens.first { $0.safeAreaInsets.top > 0 } ?? screens.first
+        let notched = screens.first { $0.safeAreaInsets.top > 0 }
+        let target: NSScreen? = display == "active" ? (NSScreen.main ?? notched) : (notched ?? screens.first)
         if let s = target, s.safeAreaInsets.top > 0 {
             var width: CGFloat = 200
             var center = s.frame.midX

@@ -33,7 +33,7 @@ struct ActiveSession: Identifiable {
 /// Merges sessions from every source and decides what the notch shows.
 ///
 /// Priority: a permission prompt, then anything running, then "needs you".
-/// When a session finishes, the checkmark plays for a moment (2.3 s) (unless a prompt
+/// When a session finishes, the checkmark plays for a moment (2.3 s by default) (unless a prompt
 /// is waiting) before the notch goes back to whatever is still active.
 @MainActor
 final class ActivityHub {
@@ -42,8 +42,10 @@ final class ActivityHub {
     private var doneUntil: Date?
     private var doneTask: Task<Void, Never>?
 
-    /// How long the checkmark stays.
-    private let hold: TimeInterval = 2.3
+    /// How long the checkmark stays (Settings).
+    var holdTime: () -> TimeInterval = { 2.3 }
+    /// A session finished (for the optional sound).
+    var onFinished: (String) -> Void = { _ in }
 
     /// Called whenever the notch should change.
     var onChange: (NotchState, [SessionSummary]) -> Void = { _, _ in }
@@ -61,6 +63,8 @@ final class ActivityHub {
     /// A session finished normally: play the checkmark.
     func finished(name: String) {
         if debugLogging { log("done: \(name)") }
+        onFinished(name)
+        let hold = max(0.5, holdTime())
         doneUntil = Date().addingTimeInterval(hold)
         doneTask?.cancel()
         doneTask = Task { [weak self] in
