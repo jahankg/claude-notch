@@ -187,7 +187,8 @@ final class ClaudeDesktopSource {
         }
 
         // 2. The open chat: "Stop" with no matching sidebar row (sidebar hidden, or a new chat).
-        let openChat = tracked.keys.first { pageName.hasPrefix($0) && !$0.isEmpty }
+        // Longest match wins, so "Notes" doesn't claim the page of "Notes on the notch".
+        let openChat = tracked.keys.filter { !$0.isEmpty && pageName.hasPrefix($0) }.max { $0.count < $1.count }
         if scan.hasStopButton, openChat == nil, !pageName.isEmpty {
             seenNames.insert(pageName)
             var t = tracked[pageName] ?? Tracked(name: pageName, status: .running, startedAt: now, lastSeen: now, isPage: true)
