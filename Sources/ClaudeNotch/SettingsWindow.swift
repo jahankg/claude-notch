@@ -59,6 +59,8 @@ struct SettingsView: View {
 
             Section("Quiet") {
                 Toggle("Play a soft sound when Claude finishes", isOn: $settings.soundOnDone)
+                Toggle("Respect Focus and Do Not Disturb", isOn: $settings.respectFocus)
+                note("While a Focus is on: no sound and no checkmark. Permission cards still show.")
             }
 
             Section("Claude Code") {

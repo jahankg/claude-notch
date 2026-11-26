@@ -44,6 +44,8 @@ final class ActivityHub {
 
     /// How long the checkmark stays (Settings).
     var holdTime: () -> TimeInterval = { 2.3 }
+    /// True while a Focus should keep the notch quiet.
+    var isQuiet: () -> Bool = { false }
     /// A session finished (for the optional sound).
     var onFinished: (String) -> Void = { _ in }
 
@@ -64,6 +66,8 @@ final class ActivityHub {
     func finished(name: String) {
         if debugLogging { log("done: \(name)") }
         onFinished(name)
+        // Focus on: no checkmark (the notch just goes back to whatever is still active).
+        guard !isQuiet() else { publish(); return }
         let hold = max(0.5, holdTime())
         doneUntil = Date().addingTimeInterval(hold)
         doneTask?.cancel()

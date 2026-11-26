@@ -24,6 +24,8 @@
 	<true/>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>NSFocusStatusUsageDescription</key>
+	<string>ClaudeNotch stays quiet (no sound, no checkmark) while a Focus is on. Permission cards still show.</string>
 	<key>NSHumanReadableCopyright</key>
 	<string>MIT License</string>
 </dict>

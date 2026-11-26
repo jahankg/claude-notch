@@ -10,6 +10,8 @@ final class AppSettings: ObservableObject {
 
     /// A soft sound when Claude finishes.
     @Published var soundOnDone: Bool { didSet { d.set(soundOnDone, forKey: "soundOnDone") } }
+    /// While a Focus is on: no sound and no checkmark. Permission cards still show.
+    @Published var respectFocus: Bool { didSet { d.set(respectFocus, forKey: "respectFocus") } }
     /// How long the checkmark stays, in seconds.
     @Published var checkmarkHold: Double { didSet { d.set(checkmarkHold, forKey: "checkmarkHold") } }
     /// How long a Claude Code permission request waits for the notch before
@@ -25,10 +27,11 @@ final class AppSettings: ObservableObject {
 
     private init() {
         d.register(defaults: [
-            "soundOnDone": false, "checkmarkHold": 2.3,
+            "soundOnDone": false, "respectFocus": true, "checkmarkHold": 2.3,
             "permissionWait": 30.0, "tapToJump": true, "display": "notch",
         ])
         soundOnDone = d.bool(forKey: "soundOnDone")
+        respectFocus = d.bool(forKey: "respectFocus")
         checkmarkHold = d.double(forKey: "checkmarkHold")
         permissionWait = d.double(forKey: "permissionWait")
         tapToJump = d.bool(forKey: "tapToJump")

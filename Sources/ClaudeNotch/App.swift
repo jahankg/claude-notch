@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hooksItem: NSMenuItem?
     private let settings = AppSettings.shared
     private let settingsWindow = SettingsWindowController()
+    private let focus = FocusWatcher()
     private var settingsWatch: AnyCancellable?
     private var live: (NotchState, [SessionSummary]) = (.idle, [])
     private var pinned = false
@@ -103,10 +104,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Settings that change how the hub and the notch behave.
         hub.holdTime = { [weak self] in self?.settings.checkmarkHold ?? 2.3 }
+        hub.isQuiet = { [weak self] in
+            guard let self else { return false }
+            return self.settings.respectFocus && self.focus.isFocused
+        }
         hub.onFinished = { [weak self] _ in
-            guard let self, self.settings.soundOnDone else { return }
+            guard let self, self.settings.soundOnDone, !self.hub.isQuiet() else { return }
             Self.doneSound?.play()
         }
+        focus.start()
         settingsWatch = settings.objectWillChange.sink { [weak self] in
             // objectWillChange fires before the new value lands.
             DispatchQueue.main.async { self?.applySettings() }
