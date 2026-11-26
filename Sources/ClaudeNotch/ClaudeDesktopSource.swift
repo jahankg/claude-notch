@@ -49,6 +49,8 @@ final class ClaudeDesktopSource {
     /// True once macOS has granted Accessibility to this process.
     private(set) var isTrusted = AXIsProcessTrusted()
     var onTrustChange: (Bool) -> Void = { _ in }
+    /// Plan usage, whenever a scan finds it.
+    var onUsage: (AppUsage) -> Void = { _ in }
 
     init(hub: ActivityHub) {
         self.hub = hub
@@ -168,6 +170,7 @@ final class ClaudeDesktopSource {
                        scan.sessions.map { "\($0.name)[\($0.status)]" }.description,
                        scan.step ?? "-", scan.permission?.title ?? "-"))
         }
+        if let usage = scan.usage { onUsage(usage) }
         // No window open: nothing to read. Keep what we had (it may still be running).
         guard scan.hasWindow else { expireStale(now); publish(); return }
 

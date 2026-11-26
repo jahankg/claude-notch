@@ -64,6 +64,8 @@ struct NotchView: View {
         VStack(spacing: 0) {
             topRow.frame(height: model.geometry.notchHeight)
             switch model.state {
+            case .idle:
+                if model.showsUsage { UsageView(usage: model.usage).transition(.opacity) }
             case .working, .needsYou:
                 if model.showsStepText { hoverDetail.transition(.opacity) }
             case .permission(let title, let detail):
@@ -329,3 +331,58 @@ struct CapsuleButtonStyle: ButtonStyle {
     }
 }
 
+/// The usage view: what hovering the idle notch shows when "Show usage" is on.
+///   ◔ 5-hour    93%   resets Tue 12:20 AM
+///   ◔ Weekly    31%   resets Sun 4:00 AM
+///   ⌘ Claude Code today   2.4M tokens
+struct UsageView: View {
+    let usage: UsageSnapshot
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ForEach(Array((usage.app?.limits ?? []).enumerated()), id: \.offset) { _, limit in
+                HStack(spacing: 8) {
+                    ProgressRing(progress: Double(limit.percent) / 100, lineWidth: 2, color: Self.color(limit.percent))
+                        .frame(width: 12, height: 12)
+                    Text(AppUsage.shortName(limit.name))
+                        .foregroundColor(.white.opacity(0.9))
+                    Text("\(limit.percent)%")
+                        .foregroundColor(Self.color(limit.percent))
+                        .monospacedDigit()
+                    Spacer(minLength: 4)
+                    if let resets = limit.resets {
+                        Text("resets \(resets)").foregroundColor(.white.opacity(0.45))
+                    }
+                }
+                .frame(height: NotchMetrics.usageRow)
+            }
+            if let code = usage.code, code.today > 0 {
+                HStack(spacing: 8) {
+                    Image(systemName: "terminal")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundColor(.white.opacity(0.7))
+                        .frame(width: 12, height: 12)
+                    Text("Claude Code today").foregroundColor(.white.opacity(0.9))
+                    Spacer(minLength: 4)
+                    Text("\(CodeUsage.format(code.today)) tokens")
+                        .foregroundColor(.white.opacity(0.45))
+                        .monospacedDigit()
+                }
+                .frame(height: NotchMetrics.usageRow)
+            }
+        }
+        .font(.system(size: 11, weight: .medium))
+        .lineLimit(1)
+        .padding(.horizontal, 18)
+        .padding(.top, 2)
+    }
+
+    /// White normally, amber from 75 %, red from 90 %.
+    static func color(_ percent: Int) -> Color {
+        switch percent {
+        case 90...: return Color(red: 1, green: 0.42, blue: 0.38)
+        case 75...: return Color(red: 1, green: 0.75, blue: 0.3)
+        default: return .white
+        }
+    }
+}

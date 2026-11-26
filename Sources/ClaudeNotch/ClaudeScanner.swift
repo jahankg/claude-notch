@@ -53,6 +53,8 @@ struct ClaudeScan {
     var permission: PermissionPrompt?
     /// "Step 2 of 5" from a checklist card in the open chat, as 0...1.
     var progress: Double?
+    /// Plan limits read from the composer's usage button and the (always mounted) Usage popover.
+    var usage: AppUsage?
     var nodeCount = 0
     var duration: TimeInterval = 0
 
@@ -83,6 +85,9 @@ enum ClaudeScanner {
         var allowButtons: [(String, AXUIElement)] = []
         var denyButtons: [(String, AXUIElement)] = []
         var promptContext: [String]?
+        var usageButton: String?
+        var usageDepth: Int?
+        var usageTexts: [String] = []
 
         func visit(_ el: AXUIElement, depth: Int) {
             guard depth < 80 else { return }
@@ -108,7 +113,12 @@ enum ClaudeScanner {
             if role == "AXButton", !label.isEmpty {
                 classify(button: label, element: el)
             }
+            if role == "AXPopUpButton", label.hasPrefix("Usage: ") { usageButton = label }
+            let entersUsage = role == "AXGroup" && title == "Usage" && usageDepth == nil
+            if entersUsage { usageDepth = depth }
+            if usageDepth != nil, role == "AXStaticText", !label.isEmpty { usageTexts.append(label) }
             for child in values[4] as? [AXUIElement] ?? [] { visit(child, depth: depth + 1) }
+            if entersUsage { usageDepth = nil }
         }
 
         func classify(button label: String, element: AXUIElement) {
@@ -142,6 +152,7 @@ enum ClaudeScanner {
                                                  allowLabel: allow.0, denyLabel: deny.0,
                                                  allow: allow.1, deny: deny.1)
         }
+        result.usage = AppUsage.parse(button: usageButton, dialogTexts: usageTexts)
         result.duration = Date().timeIntervalSince(started)
         return result
     }

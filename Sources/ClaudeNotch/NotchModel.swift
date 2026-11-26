@@ -73,6 +73,8 @@ enum NotchMetrics {
     static let maxHoverRows = 4
     /// Height of the floating pill used where there's no notch.
     static let pillHeight: CGFloat = 28
+    /// Height of one line in the usage view.
+    static let usageRow: CGFloat = 20
     /// Extra height of the permission card below the notch.
     static let permissionExtra: CGFloat = 98
     static let permissionWidth: CGFloat = 360
@@ -89,6 +91,10 @@ final class NotchModel: ObservableObject {
     /// Every active session, most urgent first (for the hover list and count badge).
     @Published var sessions: [SessionSummary] = []
     @Published var geometry = NotchGeometry.current()
+    /// Plan limits and Claude Code tokens for the usage view.
+    @Published var usage = UsageSnapshot()
+    /// Mirrors of the settings the view needs.
+    @Published var usageEnabled = true
     /// Turned off when rendering still images, so badges appear fully drawn.
     var animationsEnabled = true
 
@@ -128,6 +134,16 @@ final class NotchModel: ObservableObject {
         }
     }
 
+    /// Hovering the idle notch shows usage (when turned on and we have numbers).
+    var showsUsage: Bool {
+        state == .idle && isHovering && usageEnabled && !usage.isEmpty && geometry.hasNotch
+    }
+
+    /// Lines in the usage view: one per plan limit plus one for Claude Code.
+    var usageRows: Int {
+        (usage.app?.limits.count ?? 0) + ((usage.code?.today ?? 0) > 0 ? 1 : 0)
+    }
+
     /// Whether anything should be drawn at all (on a notch Mac, idle blends in; elsewhere it hides).
     var isVisible: Bool {
         state != .idle || geometry.hasNotch
@@ -140,7 +156,9 @@ final class NotchModel: ObservableObject {
         let h = g.notchHeight
         switch state {
         case .idle:
-            return CGSize(width: base, height: h)
+            guard showsUsage else { return CGSize(width: base, height: h) }
+            return CGSize(width: max(base + NotchMetrics.wing * 2, 320),
+                          height: h + CGFloat(usageRows) * NotchMetrics.usageRow + 14)
         case .working, .needsYou:
             let w = base + NotchMetrics.wing * 2
             guard showsStepText else { return CGSize(width: w, height: h) }
@@ -162,7 +180,7 @@ final class NotchModel: ObservableObject {
             return (0, min(islandSize.height / 2, 18))
         }
         switch state {
-        case .idle: return (6, 8)
+        case .idle: return showsUsage ? (8, 16) : (6, 8)
         case .working, .done, .needsYou: return showsStepText ? (8, 16) : (6, 12)
         case .permission: return (10, 28)
         }

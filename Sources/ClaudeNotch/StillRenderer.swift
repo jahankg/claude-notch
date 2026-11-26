@@ -8,6 +8,11 @@ enum StillRenderer {
     static func renderAll(to dir: URL) {
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let started = Date().addingTimeInterval(-7)
+        let sampleUsage = UsageSnapshot(
+            app: AppUsage(limits: [.init(name: "5-hour limit", percent: 93, resets: "Tue 12:20 AM"),
+                                   .init(name: "Weekly · all models", percent: 31, resets: "Sun 4:00 AM")],
+                          readAt: Date()),
+            code: CodeUsage(todayInput: 2_310_000, todayOutput: 48_000))
         let pill = NotchGeometry(hasNotch: false, notchWidth: 0, notchHeight: NotchMetrics.pillHeight,
                                  centerX: 0, top: 0)
         let cases: [(String, NotchState, Bool)] = [
@@ -18,6 +23,7 @@ enum StillRenderer {
             ("5-done", .done, false),
             ("6-permission", .permission(title: "Claude wants to access a folder",
                                          detail: "~/Downloads"), false),
+            ("7-usage-hover", .idle, true),
             ("9-pill-working", .working(step: "Thinking…", progress: 0.4, startedAt: started), false),
             ("10-pill-done", .done, false),
         ]
@@ -27,6 +33,7 @@ enum StillRenderer {
             model.animationsEnabled = false
             model.set(state)
             model.isHovering = hover
+            model.usage = sampleUsage
             if name.contains("pill") { model.geometry = pill }
             let topStrip: CGFloat = name.contains("pill") ? 24 : model.geometry.notchHeight
             let pad: CGFloat = name.contains("pill") ? 30 : 0

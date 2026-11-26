@@ -8,6 +8,8 @@ final class AppSettings: ObservableObject {
     static let shared = AppSettings()
     private let d = UserDefaults.standard
 
+    /// Hovering the idle notch shows plan usage and Claude Code tokens.
+    @Published var showUsage: Bool { didSet { d.set(showUsage, forKey: "showUsage") } }
     /// A soft sound when Claude finishes.
     @Published var soundOnDone: Bool { didSet { d.set(soundOnDone, forKey: "soundOnDone") } }
     /// While a Focus is on: no sound and no checkmark. Permission cards still show.
@@ -27,9 +29,10 @@ final class AppSettings: ObservableObject {
 
     private init() {
         d.register(defaults: [
-            "soundOnDone": false, "respectFocus": true, "checkmarkHold": 2.3,
+            "showUsage": true, "soundOnDone": false, "respectFocus": true, "checkmarkHold": 2.3,
             "permissionWait": 30.0, "tapToJump": true, "display": "notch",
         ])
+        showUsage = d.bool(forKey: "showUsage")
         soundOnDone = d.bool(forKey: "soundOnDone")
         respectFocus = d.bool(forKey: "respectFocus")
         checkmarkHold = d.double(forKey: "checkmarkHold")

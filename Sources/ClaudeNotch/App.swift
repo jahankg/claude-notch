@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hooksItem: NSMenuItem?
     private let settings = AppSettings.shared
     private let settingsWindow = SettingsWindowController()
+    private let usage = UsageStore()
     private let focus = FocusWatcher()
     private var settingsWatch: AnyCancellable?
     private var live: (NotchState, [SessionSummary]) = (.idle, [])
@@ -113,6 +114,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             Self.doneSound?.play()
         }
         focus.start()
+        usage.onChange = { [weak self] snapshot in self?.model.usage = snapshot }
+        model.usage = usage.snapshot
         settingsWatch = settings.objectWillChange.sink { [weak self] in
             // objectWillChange fires before the new value lands.
             DispatchQueue.main.async { self?.applySettings() }
@@ -128,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         let desktop = ClaudeDesktopSource(hub: hub)
         desktop.onTrustChange = { [weak self] trusted in self?.accessItem?.isHidden = trusted }
+        desktop.onUsage = { [weak self] in self?.usage.updateApp($0) }
         self.desktop = desktop
         desktop.start()
 
@@ -197,6 +201,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }()
 
     private func applySettings() {
+        model.usageEnabled = settings.showUsage
+        usage.setEnabled(settings.showUsage)
         window?.reposition()
     }
 
