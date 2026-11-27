@@ -21,6 +21,8 @@ final class AppSettings: ObservableObject {
     @Published var permissionWait: Double {
         didSet { d.set(permissionWait, forKey: "permissionWait"); writeHelperConfig() }
     }
+    /// Hover shows the start of Claude's latest reply. Off by default (it's chat content).
+    @Published var hoverPreview: Bool { didSet { d.set(hoverPreview, forKey: "hoverPreview") } }
     /// Tapping the notch brings that chat or terminal forward.
     @Published var tapToJump: Bool { didSet { d.set(tapToJump, forKey: "tapToJump") } }
     /// Where the island lives: "notch" (the built-in display, or the main display if
@@ -30,13 +32,14 @@ final class AppSettings: ObservableObject {
     private init() {
         d.register(defaults: [
             "showUsage": true, "soundOnDone": false, "respectFocus": true, "checkmarkHold": 2.3,
-            "permissionWait": 30.0, "tapToJump": true, "display": "notch",
+            "permissionWait": 30.0, "hoverPreview": false, "tapToJump": true, "display": "notch",
         ])
         showUsage = d.bool(forKey: "showUsage")
         soundOnDone = d.bool(forKey: "soundOnDone")
         respectFocus = d.bool(forKey: "respectFocus")
         checkmarkHold = d.double(forKey: "checkmarkHold")
         permissionWait = d.double(forKey: "permissionWait")
+        hoverPreview = d.bool(forKey: "hoverPreview")
         tapToJump = d.bool(forKey: "tapToJump")
         display = d.string(forKey: "display") ?? "notch"
         writeHelperConfig()

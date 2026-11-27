@@ -24,6 +24,7 @@ enum StillRenderer {
             ("6-permission", .permission(title: "Claude wants to access a folder",
                                          detail: "~/Downloads"), false),
             ("7-usage-hover", .idle, true),
+            ("8-working-preview", .working(step: "Editing NotchView.swift…", progress: 0.4, startedAt: started), true),
             ("9-pill-working", .working(step: "Thinking…", progress: 0.4, startedAt: started), false),
             ("10-pill-done", .done, false),
         ]
@@ -34,6 +35,13 @@ enum StillRenderer {
             model.set(state)
             model.isHovering = hover
             model.usage = sampleUsage
+            if name.contains("preview") {
+                model.previewEnabled = true
+                var s = ActiveSession(id: "x", name: "claude-notch", source: "Code · CLI", status: .running,
+                                      startedAt: started)
+                s.preview = "Done. The usage view now reads your plan limits without opening Settings."
+                model.set(state, sessions: [SessionSummary(s)])
+            }
             if name.contains("pill") { model.geometry = pill }
             let topStrip: CGFloat = name.contains("pill") ? 24 : model.geometry.notchHeight
             let pad: CGFloat = name.contains("pill") ? 30 : 0

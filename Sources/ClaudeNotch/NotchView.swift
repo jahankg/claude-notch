@@ -80,13 +80,23 @@ struct NotchView: View {
     /// What hover reveals: the current step, or one row per session when several are active.
     @ViewBuilder private var hoverDetail: some View {
         if model.hoverRows.isEmpty {
-            Text(hoverLine)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundColor(.white.opacity(0.75))
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(height: NotchMetrics.hoverExtra - 6)
-                .padding(.horizontal, 16)
+            VStack(spacing: 0) {
+                Text(hoverLine)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(.white.opacity(0.75))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .frame(height: NotchMetrics.hoverExtra - 6)
+                if let preview = model.previewLine {
+                    Text(preview)
+                        .font(.system(size: 11))
+                        .foregroundColor(.white.opacity(0.5))
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .frame(height: NotchMetrics.hoverRow)
+                }
+            }
+            .padding(.horizontal, 16)
         } else {
             VStack(spacing: 0) {
                 ForEach(model.hoverRows) { SessionRow(session: $0) }

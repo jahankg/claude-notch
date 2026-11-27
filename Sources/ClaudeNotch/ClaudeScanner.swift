@@ -55,6 +55,8 @@ struct ClaudeScan {
     var progress: Double?
     /// Plan limits read from the composer's usage button and the (always mounted) Usage popover.
     var usage: AppUsage?
+    /// Start of Claude's latest reply in the open chat (its "Claude responded: …" heading).
+    var lastReply: String?
     var nodeCount = 0
     var duration: TimeInterval = 0
 
@@ -107,6 +109,9 @@ enum ClaudeScanner {
             if role == "AXStaticText" || role == "AXHeading", !label.isEmpty {
                 recentText.append(String(label.prefix(300)))
                 if recentText.count > 10 { recentText.removeFirst() }
+            }
+            if role == "AXHeading", label.hasPrefix("Claude responded: ") {
+                result.lastReply = String(label.dropFirst("Claude responded: ".count).prefix(200))
             }
             if role == "AXWindow" { result.hasWindow = true }
             if role == "AXWebArea", result.pageTitle.isEmpty { result.pageTitle = title }

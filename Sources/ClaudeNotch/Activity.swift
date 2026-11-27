@@ -24,6 +24,8 @@ struct ActiveSession: Identifiable {
     var step: String?
     /// 0...1 when the session shows a checklist ("Step 2 of 5", Claude Code's todo list).
     var progress: Double?
+    /// Start of Claude's latest reply, for the optional hover preview.
+    var preview: String?
     var startedAt: Date
     var permission: Permission?
     /// Brings this conversation to the front.
@@ -118,9 +120,10 @@ struct SessionSummary: Equatable, Identifiable {
     var source: String
     var status: ActiveSession.Status
     var step: String?
+    var preview: String?
 
     init(_ s: ActiveSession) {
-        id = s.id; name = s.name; source = s.source; status = s.status; step = s.step
+        id = s.id; name = s.name; source = s.source; status = s.status; step = s.step; preview = s.preview
     }
 }
 

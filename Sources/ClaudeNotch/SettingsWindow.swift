@@ -50,6 +50,8 @@ struct SettingsView: View {
 
             Section("Notch") {
                 Toggle("Show usage when hovering the notch", isOn: $settings.showUsage)
+                Toggle("Preview Claude's latest line on hover", isOn: $settings.hoverPreview)
+                note("Off by default: it puts chat text on screen.")
                 Toggle("Tap the notch to jump to the chat or terminal", isOn: $settings.tapToJump)
                 HStack {
                     Text("Checkmark stays for")

@@ -34,6 +34,7 @@ final class ClaudeDesktopSource {
         var lastSeen: Date
         var step: String?
         var progress: Double?
+        var preview: String?
         var row: AXUIElement?
         /// When the row was first seen on screen without its "Running" label.
         var stoppedSince: Date?
@@ -206,6 +207,7 @@ final class ClaudeDesktopSource {
         if let current {
             tracked[current]?.step = scan.step
             tracked[current]?.progress = scan.progress
+            tracked[current]?.preview = scan.lastReply
             if scan.isAskingQuestion { tracked[current]?.status = .needsYou }
         }
         let prompt = scan.permission
@@ -247,6 +249,7 @@ final class ClaudeDesktopSource {
             var s = ActiveSession(id: "desktop:\(t.name)", name: t.name, source: "Claude",
                                   status: t.status, step: t.step, startedAt: t.startedAt)
             s.progress = t.progress
+            s.preview = t.preview
             if t.name == promptOwner, let p = lastPrompt {
                 s.status = .permission
                 s.permission = .init(title: p.title, detail: p.detail) { [weak self] allow in

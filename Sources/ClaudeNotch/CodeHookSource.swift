@@ -24,6 +24,7 @@ final class CodeHookSource {
         var status: ActiveSession.Status
         var step: String?
         var progress: Double?
+        var preview: String?
         var startedAt: Date
         var lastEvent: Date
         var prompt: (title: String, detail: String)?
@@ -50,6 +51,10 @@ final class CodeHookSource {
                                         host: message.host, termProgram: message.termProgram,
                                         status: .running, startedAt: now, lastEvent: now)
         t.lastEvent = now
+        if AppSettings.shared.hoverPreview, let path = e["transcript_path"] as? String,
+           let reply = Self.lastReply(transcript: path) {
+            t.preview = reply
+        }
 
         switch event {
         case "UserPromptSubmit":
@@ -143,6 +148,7 @@ final class CodeHookSource {
             var s = ActiveSession(id: "code:\(id)", name: t.name, source: "Code · \(t.host)",
                                   status: t.status, step: t.step, startedAt: t.startedAt)
             s.progress = t.progress
+            s.preview = t.preview
             if t.status == .permission, let p = t.prompt, t.waiting != nil {
                 s.permission = .init(title: p.title, detail: p.detail) { [weak self] allow in
                     self?.answer(id: id, allow: allow)
@@ -179,13 +185,34 @@ final class CodeHookSource {
         }
     }
 
-    // MARK: - Progress
+    // MARK: - Progress and preview
 
     /// Claude Code's todo list as 0...1 (completed / total).
     static func todoProgress(_ input: [String: Any]) -> Double? {
         guard let todos = input["todos"] as? [[String: Any]], !todos.isEmpty else { return nil }
         let done = todos.filter { $0["status"] as? String == "completed" }.count
         return Double(done) / Double(todos.count)
+    }
+
+    /// The first line of Claude's latest text reply, from the tail of the session transcript.
+    static func lastReply(transcript path: String) -> String? {
+        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? h.close() }
+        let size = (try? h.seekToEnd()) ?? 0
+        try? h.seek(toOffset: size > 65_536 ? size - 65_536 : 0)
+        guard let data = try? h.readToEnd() else { return nil }
+        for line in data.split(separator: 0x0A).reversed() {
+            guard let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any],
+                  obj["type"] as? String == "assistant",
+                  let content = (obj["message"] as? [String: Any])?["content"] as? [[String: Any]] else { continue }
+            for block in content.reversed() where block["type"] as? String == "text" {
+                let text = (block["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+                if let first = text.split(separator: "\n").first(where: { !$0.trimmingCharacters(in: .whitespaces).isEmpty }) {
+                    return String(first.prefix(200))
+                }
+            }
+        }
+        return nil
     }
 
     // MARK: - Wording

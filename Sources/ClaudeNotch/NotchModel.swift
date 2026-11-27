@@ -95,6 +95,7 @@ final class NotchModel: ObservableObject {
     @Published var usage = UsageSnapshot()
     /// Mirrors of the settings the view needs.
     @Published var usageEnabled = true
+    @Published var previewEnabled = false
     /// Turned off when rendering still images, so badges appear fully drawn.
     var animationsEnabled = true
 
@@ -144,6 +145,12 @@ final class NotchModel: ObservableObject {
         (usage.app?.limits.count ?? 0) + ((usage.code?.today ?? 0) > 0 ? 1 : 0)
     }
 
+    /// The preview line under the step (single session, setting on, something to show).
+    var previewLine: String? {
+        guard previewEnabled, hoverRows.isEmpty, let p = sessions.first?.preview, !p.isEmpty else { return nil }
+        return p
+    }
+
     /// Whether anything should be drawn at all (on a notch Mac, idle blends in; elsewhere it hides).
     var isVisible: Bool {
         state != .idle || geometry.hasNotch
@@ -162,7 +169,8 @@ final class NotchModel: ObservableObject {
         case .working, .needsYou:
             let w = base + NotchMetrics.wing * 2
             guard showsStepText else { return CGSize(width: w, height: h) }
-            let rows = CGFloat(max(hoverRows.count, 1))
+            var rows = CGFloat(max(hoverRows.count, 1))
+            if previewLine != nil { rows += 1 }
             return CGSize(width: max(w, 320),
                           height: h + NotchMetrics.hoverExtra + (rows - 1) * NotchMetrics.hoverRow)
         case .done:

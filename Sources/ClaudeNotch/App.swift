@@ -202,6 +202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func applySettings() {
         model.usageEnabled = settings.showUsage
+        model.previewEnabled = settings.hoverPreview
         usage.setEnabled(settings.showUsage)
         window?.reposition()
     }
