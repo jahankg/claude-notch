@@ -42,8 +42,9 @@ final class ClaudeDesktopSource {
         var isPage = false
     }
 
-    /// How long a stopped row must stay stopped before we call it done.
-    private let doneDelay: TimeInterval = 0.8
+    /// How long a chat must stay stopped before we call it done. Rows and the Stop
+    /// button flicker during tool calls; a checkmark must never be taken back.
+    private let doneDelay: TimeInterval = 1.5
     /// Drop sessions we haven't been able to see for this long.
     private let staleAfter: TimeInterval = 600
 
@@ -190,10 +191,12 @@ final class ClaudeDesktopSource {
             tracked[s.name] = t
         }
 
-        // 2. The open chat: "Stop" with no matching sidebar row (sidebar hidden, or a new chat).
+        // 2. The open chat: "Stop" with no running sidebar row at all (sidebar hidden, or a
+        //    brand-new chat). If any row says Running, the Stop button belongs to it.
         // Longest match wins, so "Notes" doesn't claim the page of "Notes on the notch".
         let openChat = tracked.keys.filter { !$0.isEmpty && pageName.hasPrefix($0) }.max { $0.count < $1.count }
-        if scan.hasStopButton, openChat == nil, !pageName.isEmpty {
+        let sidebarRunning = scan.sessions.contains { $0.status == .running }
+        if scan.hasStopButton, openChat == nil, !sidebarRunning, !pageName.isEmpty {
             seenNames.insert(pageName)
             var t = tracked[pageName] ?? Tracked(name: pageName, status: .running, startedAt: now, lastSeen: now, isPage: true)
             t.status = .running
@@ -218,7 +221,12 @@ final class ClaudeDesktopSource {
             // The open-chat stand-in only means something while that chat is open.
             if t.isPage && pageName != name { tracked[name] = nil; continue }
             let visible = t.isPage ? (pageName == name) : scan.canSee(name)
-            if visible {
+            // If this chat is open and its Stop button is still showing, it isn't finished.
+            let stillStopping = scan.hasStopButton && (t.isPage || pageName.hasPrefix(name))
+            if stillStopping {
+                tracked[name]?.stoppedSince = nil
+                tracked[name]?.lastSeen = now
+            } else if visible {
                 // Its row is on screen without "Running": finished (after a short settle).
                 let since = t.stoppedSince ?? now
                 if now.timeIntervalSince(since) >= doneDelay {

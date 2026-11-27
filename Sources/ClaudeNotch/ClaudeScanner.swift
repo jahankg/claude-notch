@@ -24,7 +24,8 @@ struct PermissionPrompt {
 /// - Any session running, even ones not on screen: sidebar buttons like
 ///   "Greeting Running", "Claude Indicator Notch, Running", "the notch thread — Working".
 /// - Current step: transcript buttons like "Using Google Calendar: Creates a calendar event. running".
-/// - Waiting on the user: "Awaiting answer", "needs attention", "1 thread waiting on you", "Asking a question".
+/// - Waiting on the user: "Awaiting answer" and the "Asking a question" card. ("Needs attention" just
+///   means a project thread finished its turn, so it isn't treated as a question.)
 /// - Permission prompt: an allow-type button next to a deny-type button, e.g. "Allow" / "Cancel".
 struct ClaudeScan {
     /// A conversation row in the sidebar (or the open chat) and what it says about itself.
@@ -173,22 +174,18 @@ enum ClaudeScanner {
     // MARK: - Session rows
 
     /// Sidebar rows carry their status in the label:
-    ///   "Greeting Running", "the notch thread — Working"            → running
-    ///   "Calendar access request Awaiting answer",
-    ///   "the notch thread — Needs attention", "…, needs attention: …" → needs you
-    /// Project-level summaries ("Claude Indicator Notch, Running", "1 thread waiting on you")
-    /// are skipped because the thread rows under them are already counted.
+    ///   "Greeting Running", "the notch thread — Working"  → running
+    ///   "Calendar access request Awaiting answer"         → needs you (Claude asked a question)
+    /// Not counted as active (the row just stays visible, which is how we see a chat finish):
+    ///   "the notch thread — Needs attention", "…, needs attention: …" (a finished turn, not a question),
+    ///   project summaries "Claude Indicator Notch, Running" and "1 thread waiting on you".
     static func parseSession(_ label: String, _ row: AXUIElement) -> ClaudeScan.Session? {
         if label.hasSuffix(", Running") || label.lowercased().contains("waiting on you") { return nil }
         for (suffix, status) in [(" — Working", ClaudeScan.Session.Status.running),
                                  (" Running", .running),
-                                 (" — Needs attention", .needsYou),
                                  (" Awaiting answer", .needsYou)] where label.hasSuffix(suffix) {
             let name = String(label.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
             return name.isEmpty ? nil : .init(name: name, status: status, row: row)
-        }
-        if let r = label.range(of: ", needs attention") {
-            return .init(name: String(label[..<r.lowerBound]), status: .needsYou, row: row)
         }
         return nil
     }
