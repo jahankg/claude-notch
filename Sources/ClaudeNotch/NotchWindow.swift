@@ -41,6 +41,7 @@ final class NotchWindowController {
     let model: NotchModel
     let panel: NotchPanel
     private var mouseTimer: Timer?
+    private var spaceLock: SpaceLock?
 
     init(model: NotchModel) {
         self.model = model
@@ -49,6 +50,13 @@ final class NotchWindowController {
         panel.contentView = host
         reposition()
         panel.orderFrontRegardless()
+        // Pin it in its own Space so swiping between Spaces / Mission Control never moves it.
+        if let lock = SpaceLock(), lock.attach(panel) {
+            spaceLock = lock
+            if debugLogging { log("panel locked in space \(lock.spaceID)") }
+        } else if debugLogging {
+            log("space lock unavailable; using collection behaviour only")
+        }
 
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification,
                                                object: nil, queue: .main) { [weak self] _ in
