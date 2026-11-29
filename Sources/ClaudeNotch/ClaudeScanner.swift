@@ -81,7 +81,9 @@ enum ClaudeScanner {
     private static let attributes = [kAXRoleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
                                      kAXValueAttribute, kAXChildrenAttribute] as CFArray
 
-    static func scan(_ app: AXUIElement) -> ClaudeScan {
+    /// `offSpaceWindows`: windows found by `WindowFinder` when the app lists none
+    /// (Claude's window is on another Space or in full screen).
+    static func scan(_ app: AXUIElement, offSpaceWindows: [AXUIElement] = []) -> ClaudeScan {
         let started = Date()
         var result = ClaudeScan()
         var recentText: [String] = []
@@ -150,6 +152,9 @@ enum ClaudeScanner {
         }
 
         for window in children(app) { visit(window, depth: 0) }
+        if !result.hasWindow {
+            for window in offSpaceWindows { visit(window, depth: 0) }
+        }
 
         // A prompt needs both an allow-type and a deny-type button on screen.
         if let allow = pickAllow(allowButtons), let deny = pickDeny(denyButtons) {

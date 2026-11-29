@@ -21,6 +21,9 @@ final class ClaudeDesktopSource {
     private var scanScheduled = false
     private var scanning = false
     private var lastScanAt = Date.distantPast
+    /// Window ids found by WindowFinder (only touched on `queue`).
+    private nonisolated(unsafe) var offSpaceIDs: [UInt64] = []
+    private nonisolated(unsafe) var lastDiscovery = Date.distantPast
 
     /// Sessions we believe are active, by name. Kept while out of sight (another
     /// tab, window closed) so switching views never counts as "finished".
@@ -148,17 +151,39 @@ final class ClaudeDesktopSource {
 
     private func runScan() {
         scanScheduled = false
-        guard let element = appElement, !scanning else { return }
+        guard let element = appElement, let pid = app?.processIdentifier, !scanning else { return }
         scanning = true
         queue.async { [weak self] in
-            let scan = ClaudeScanner.scan(element)
+            guard let self else { return }
+            var scan = ClaudeScanner.scan(element)
+            if !scan.hasWindow {
+                // Not on this Space (or full screen elsewhere): reach the window by id.
+                scan = ClaudeScanner.scan(element, offSpaceWindows: self.offSpaceWindows(pid: pid))
+            }
             Task { @MainActor in
-                guard let self else { return }
                 self.scanning = false
                 self.lastScanAt = Date()
                 self.apply(scan)
             }
         }
+    }
+
+    /// Claude's windows on other Spaces. Ids are cached; rediscovered at most every 15 s
+    /// when the cached ones stop working (window closed and reopened).
+    private nonisolated func offSpaceWindows(pid: pid_t) -> [AXUIElement] {
+        var windows = offSpaceIDs.compactMap { WindowFinder.element(pid: pid, id: $0) }
+            .filter(WindowFinder.isStandardWindow)
+        if windows.isEmpty, Date().timeIntervalSince(lastDiscovery) > 15 {
+            lastDiscovery = Date()
+            let started = Date()
+            offSpaceIDs = WindowFinder.discover(pid: pid)
+            windows = offSpaceIDs.compactMap { WindowFinder.element(pid: pid, id: $0) }
+            if debugLogging {
+                let ms = Int(Date().timeIntervalSince(started) * 1000)
+                Task { @MainActor in log("window discovery: \(windows.count) window(s) in \(ms)ms") }
+            }
+        }
+        return windows
     }
 
     // MARK: - Turning scans into sessions
