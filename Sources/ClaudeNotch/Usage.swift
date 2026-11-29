@@ -132,7 +132,7 @@ struct CodeUsage: Equatable {
 
     static func format(_ n: Int) -> String {
         switch n {
-        case 1_000_000...: return String(format: "%.1fM", Double(n) / 1_000_000)
+        case 999_500...: return String(format: "%.1fM", Double(n) / 1_000_000)
         case 1_000...: return String(format: "%.0fK", Double(n) / 1_000)
         default: return "\(n)"
         }
