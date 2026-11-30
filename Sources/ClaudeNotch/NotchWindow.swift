@@ -103,6 +103,11 @@ final class NotchWindowController {
         }
         let inside = islandRect.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation)
         panel.ignoresMouseEvents = !inside
+        let changed = inside != model.isHovering
         model.setHovering(inside)
+        if changed, debugLogging {
+            let size = model.islandSize
+            log("hover \(inside ? "on" : "off"): island \(Int(size.width))×\(Int(size.height))\(model.showsUsage ? " (usage view, \(model.usageRows) rows)" : "")")
+        }
     }
 }

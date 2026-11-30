@@ -152,6 +152,16 @@ enum ClaudeScanner {
         }
 
         for window in children(app) { visit(window, depth: 0) }
+        // Hidden app (⌘H): the windows drop out of AXChildren and stop reporting their
+        // role, but AXWindows still lists them and their contents stay readable.
+        if !result.hasWindow {
+            for window in windows(app) {
+                let before = result.nodeCount
+                visit(window, depth: 0)
+                if result.nodeCount - before > 20 { result.hasWindow = true }
+            }
+        }
+        // On another Space or in full screen elsewhere: reach the window by id.
         if !result.hasWindow {
             for window in offSpaceWindows { visit(window, depth: 0) }
         }
@@ -237,6 +247,12 @@ enum ClaudeScanner {
             detail = String(texts[i + 1].prefix(80))
         }
         return (title.trimmingCharacters(in: .whitespacesAndNewlines), detail)
+    }
+
+    private static func windows(_ el: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(el, kAXWindowsAttribute as CFString, &value) == .success else { return [] }
+        return value as? [AXUIElement] ?? []
     }
 
     private static func children(_ el: AXUIElement) -> [AXUIElement] {
