@@ -35,6 +35,9 @@ struct ClaudeScan {
         var status: Status
         /// The sidebar row, so tapping the notch can open this chat.
         let row: AXUIElement
+        /// A project's sidebar row ("Claude Indicator Notch, Running"): active whenever its
+        /// project chat or any of its threads is. Shown only when nothing more specific is.
+        var isProjectSummary = false
     }
 
     /// Whether any Claude window is open; with no window there is nothing to read.
@@ -58,6 +61,8 @@ struct ClaudeScan {
     var usage: AppUsage?
     /// Start of Claude's latest reply in the open chat (its "Claude responded: …" heading).
     var lastReply: String?
+    /// Thread-card labels ("<thread> — <status>"), logged in --debug to learn new status words.
+    var threadLabels: [String] = []
     var nodeCount = 0
     var duration: TimeInterval = 0
 
@@ -109,10 +114,14 @@ enum ClaudeScanner {
             let value = values[3] as? String ?? ""
             let label = [title, desc, value].first { !$0.isEmpty } ?? ""
 
+            // Project chats and threads have no Stop button; they show "Claude is working".
+            if role == "AXStaticText", label == "Claude is working" { result.hasStopButton = true }
             if role == "AXStaticText" || role == "AXHeading", !label.isEmpty {
                 recentText.append(String(label.prefix(300)))
                 if recentText.count > 10 { recentText.removeFirst() }
             }
+            // A checklist only counts if it's in the reply to your latest message.
+            if role == "AXHeading", label.hasPrefix("You said: ") { result.progress = nil }
             if role == "AXHeading", label.hasPrefix("Claude responded: ") {
                 result.lastReply = String(label.dropFirst("Claude responded: ".count).prefix(200))
             }
@@ -137,6 +146,7 @@ enum ClaudeScanner {
             result.buttonLabels.insert(label)
             if l == "asking a question" { result.isAskingQuestion = true }
             if let p = parseStepProgress(label) { result.progress = p }
+            if label.contains(" — ") { result.threadLabels.append(label) }
             if let session = parseSession(label, element) {
                 result.sessions.append(session)
             } else if label.hasSuffix(" running") {
@@ -188,17 +198,40 @@ enum ClaudeScanner {
 
     // MARK: - Session rows
 
-    /// Sidebar rows carry their status in the label:
-    ///   "Greeting Running", "the notch thread — Working"  → running
+    /// Sidebar rows (and thread cards) carry their status in the label:
+    ///   "Greeting Running"                                → running
     ///   "Calendar access request Awaiting answer"         → needs you (Claude asked a question)
-    /// Not counted as active (the row just stays visible, which is how we see a chat finish):
-    ///   "the notch thread — Needs attention", "…, needs attention: …" (a finished turn, not a question),
-    ///   project summaries "Claude Indicator Notch, Running" and "1 thread waiting on you".
+    ///   "the notch thread — Working"                      → running (a project thread)
+    ///   "the notch thread — Waiting on you" / "— Blocked" → needs you
+    ///   "Claude Indicator Notch, Running"                 → running (project summary row)
+    ///   "Claude Indicator Notch, 1 thread waiting on you" → needs you (project summary row)
+    /// Anything else isn't active: "— Needs attention" / "— Done" / "— Review ready" mean a
+    /// thread finished its turn, and the row staying visible is how we see it finish.
     static func parseSession(_ label: String, _ row: AXUIElement) -> ClaudeScan.Session? {
-        if label.hasSuffix(", Running") || label.lowercased().contains("waiting on you") { return nil }
-        for (suffix, status) in [(" — Working", ClaudeScan.Session.Status.running),
-                                 (" Running", .running),
-                                 (" Awaiting answer", .needsYou)] where label.hasSuffix(suffix) {
+        typealias S = ClaudeScan.Session
+        // Project summary rows: "<project>, Running" / "<project>, 2 threads waiting on you".
+        if let comma = label.range(of: ", ", options: .backwards) {
+            let name = String(label[..<comma.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let tail = label[comma.upperBound...].lowercased()
+            guard !name.isEmpty else { return nil }
+            if tail == "running" { return S(name: name, status: .running, row: row, isProjectSummary: true) }
+            if tail.contains("waiting on you") { return S(name: name, status: .needsYou, row: row, isProjectSummary: true) }
+        }
+        // Project threads: "<thread> — <Status>".
+        if let dash = label.range(of: " — ", options: .backwards) {
+            let name = String(label[..<dash.lowerBound]).trimmingCharacters(in: .whitespaces)
+            let status = label[dash.upperBound...].lowercased()
+            guard !name.isEmpty else { return nil }
+            if ["working", "running", "thinking", "in progress"].contains(status) {
+                return S(name: name, status: .running, row: row)
+            }
+            if status.contains("waiting on you") || status.contains("needs your") || status == "blocked"
+                || status.contains("awaiting") || status.contains("needs input") {
+                return S(name: name, status: .needsYou, row: row)
+            }
+            return nil
+        }
+        for (suffix, status) in [(" Running", S.Status.running), (" Awaiting answer", .needsYou)] where label.hasSuffix(suffix) {
             let name = String(label.dropLast(suffix.count)).trimmingCharacters(in: .whitespaces)
             return name.isEmpty ? nil : .init(name: name, status: status, row: row)
         }

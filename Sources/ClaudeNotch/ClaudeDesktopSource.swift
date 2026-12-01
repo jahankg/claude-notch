@@ -43,6 +43,8 @@ final class ClaudeDesktopSource {
         var stoppedSince: Date?
         /// Pseudo-session for the open chat ("Stop" showing but no sidebar row).
         var isPage = false
+        /// A project's summary row; hidden while a more specific session is active.
+        var isProjectSummary = false
     }
 
     /// How long a chat must stay stopped before we call it done. Rows and the Stop
@@ -195,7 +197,8 @@ final class ClaudeDesktopSource {
                        scan.duration * 1000, scan.nodeCount, scan.hasWindow ? "y" : "n",
                        scan.hasStopButton ? "y" : "n",
                        scan.sessions.map { "\($0.name)[\($0.status)]" }.description,
-                       scan.step ?? "-", scan.permission?.title ?? "-"))
+                       scan.step ?? "-", scan.permission?.title ?? "-")
+                + " page=\(scan.pageTitle)" + (scan.threadLabels.isEmpty ? "" : " threads=\(scan.threadLabels)"))
         }
         if let usage = scan.usage { onUsage(usage) }
         // No window open: nothing to read. Keep what we had (it may still be running).
@@ -213,6 +216,7 @@ final class ClaudeDesktopSource {
             t.lastSeen = now
             t.row = s.row
             t.stoppedSince = nil
+            t.isProjectSummary = s.isProjectSummary
             tracked[s.name] = t
         }
 
@@ -220,7 +224,7 @@ final class ClaudeDesktopSource {
         //    brand-new chat). If any row says Running, the Stop button belongs to it.
         // Longest match wins, so "Notes" doesn't claim the page of "Notes on the notch".
         let openChat = tracked.keys.filter { !$0.isEmpty && pageName.hasPrefix($0) }.max { $0.count < $1.count }
-        let sidebarRunning = scan.sessions.contains { $0.status == .running }
+        let sidebarRunning = scan.sessions.contains { $0.status == .running && !$0.isProjectSummary }
         if scan.hasStopButton, openChat == nil, !sidebarRunning, !pageName.isEmpty {
             seenNames.insert(pageName)
             var t = tracked[pageName] ?? Tracked(name: pageName, status: .running, startedAt: now, lastSeen: now, isPage: true)
@@ -278,7 +282,10 @@ final class ClaudeDesktopSource {
     }
 
     private func publish(promptOwner: String? = nil) {
-        let sessions: [ActiveSession] = tracked.values.map { t in
+        // "Project, Running" says the same thing as its working thread; show the thread.
+        let hasSpecific = tracked.values.contains { !$0.isProjectSummary }
+        let visible = tracked.values.filter { !$0.isProjectSummary || !hasSpecific || $0.name == promptOwner }
+        let sessions: [ActiveSession] = visible.map { t in
             var s = ActiveSession(id: "desktop:\(t.name)", name: t.name, source: "Claude",
                                   status: t.status, step: t.step, startedAt: t.startedAt)
             s.progress = t.progress
