@@ -103,7 +103,10 @@ final class ActivityHub {
             state = .done
         } else if let first = all.first(where: { $0.status == .running }) {
             let earliest = all.filter { $0.status == .running }.map(\.startedAt).min() ?? first.startedAt
-            state = .working(step: first.step ?? "Working…", progress: first.progress, startedAt: earliest)
+            // A ring only means something for one chat; with several running it stays a spinner.
+            let running = all.filter { $0.status == .running }
+            let progress = running.count == 1 ? first.progress : nil
+            state = .working(step: first.step ?? "Working…", progress: progress, startedAt: earliest)
         } else if let waiting = all.first(where: { $0.status == .needsYou }) {
             state = .needsYou(waiting.name)
         } else {
