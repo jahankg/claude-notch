@@ -1,4 +1,18 @@
+# SwiftPM
 .build/
-.DS_Store
-probe-output/
+.swiftpm/
+Package.resolved
+
+# Xcode
+*.xcodeproj/
+xcuserdata/
+DerivedData/
+
+# make app / make zip
 build/
+
+# ax-probe output (can contain chat titles)
+probe-output/
+
+# macOS
+.DS_Store

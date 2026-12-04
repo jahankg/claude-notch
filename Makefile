@@ -14,7 +14,9 @@
 APP      := build/ClaudeNotch.app
 BIN      := .build/release
 SIGN_ID  ?= -
+ifdef SDKROOT
 export SDKROOT
+endif
 
 .PHONY: app run install zip render clean
 
